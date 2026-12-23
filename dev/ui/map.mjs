@@ -26,20 +26,22 @@ function domesticCRS(){
 export function createMap(host,options){
   const toggle=host.querySelector('.base'),notice=host.querySelector('.tile-status');
   const key='aftertaste-map-v5';
-  const styles=['浅灰','标准','原色'];
+  const styles=['简约','浅灰','标准','原色'];
   function applyStyle(style){
     host.dataset.tone=style;
     toggle.textContent=style+' ⇄';
-    toggle.title='切换底图颜色';
+    toggle.title='切换底图样式';
+    toggle.setAttribute('aria-label','切换底图样式，当前'+style);
   }
-  const preferred=localStorage.getItem('aftertaste-map-tone');
+  const preferred=localStorage.getItem('aftertaste-map-style')||localStorage.getItem('aftertaste-map-tone');
   applyStyle(styles.includes(preferred)?preferred:styles[0]);
-  let active,remaining,dead=false;
+  let active,remaining,provider,dead=false;
   function mount(i,attempts){
     if(dead)return;
     const view=active?{centre:active.map.getCenter(),zoom:active.map.getZoom()}:{};
     active?.destroy();
     remaining=attempts;
+    provider=i;
 
     notice.textContent='正在加载底图…';
     active=renderMap(host,{...options,...view},i,ok=>{
@@ -58,8 +60,10 @@ export function createMap(host,options){
   const retry=()=>mount(0,layers.length);
   toggle.onclick=()=>{
     const next=styles[(styles.indexOf(host.dataset.tone)+1)%styles.length];
+    const changeDetail=next==='简约'||host.dataset.tone==='简约';
     applyStyle(next);
-    localStorage.setItem('aftertaste-map-tone',next);
+    localStorage.setItem('aftertaste-map-style',next);
+    if(changeDetail)mount(provider,layers.length);
   };
   notice.onclick=retry;
   const saved=Number(sessionStorage.getItem(key));
@@ -97,6 +101,13 @@ function renderMap(host,{origin,radius,rows=[],pick=false,centre,zoom,onMove,onT
   else map.setView(origin||guangzhou,origin?15:12);
   const [,url,attribution,reference]=layers[index];
   const limits={maxNativeZoom:reference?16:index===0?18:19,maxZoom:19};
+  // A 512px tile from z-1 covers the same area as four 256px tiles at z.
+  // Leave the map projection, pins, GPS radius and selected zoom untouched.
+  if(host.dataset.tone==='简约'){
+    limits.tileSize=512;
+    limits.zoomOffset=-1;
+    limits.maxNativeZoom=Math.min(19,limits.maxNativeZoom+1);
+  }
   const layer=L.tileLayer(url,{attribution,...limits});
   let timer,check,removed=false;
   // Check visible coverage, not just a single successful request. Leaflet also

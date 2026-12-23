@@ -1,6 +1,6 @@
 import {loadTrial,createTrial,updateTrial,trialPhoto} from '../../js/data/trial.mjs';
 import {upgrade} from './upgrade.mjs';
-import {createMap,guangzhou} from './map.mjs?v=maps5';
+import {createMap,guangzhou} from './map.mjs?v=maps6';
 import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs';
 import { art, icon } from './art.mjs';
 import {collect} from './collect.mjs';

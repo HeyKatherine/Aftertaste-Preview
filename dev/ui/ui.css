@@ -179,3 +179,4 @@ h1{flex-shrink:0}
 /* Restrict colour treatment to the road tiles. Keep pins and GPS vivid. */
 .map[data-tone="浅灰"] .leaflet-tile-pane{filter:grayscale(1) contrast(.65) brightness(1.17)}
 .map[data-tone="标准"] .leaflet-tile-pane{filter:saturate(.42) contrast(.85) brightness(1.07)}
+.map[data-tone="简约"] .leaflet-tile-pane{filter:grayscale(1) contrast(.47) brightness(1.27)}
