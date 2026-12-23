@@ -145,7 +145,7 @@ h1{flex-shrink:0}
 #pickMap{height:48dvh}
 .map .base,.tile-status,#move{position:absolute;z-index:1000}
 .map .base,.tile-status{background:var(--card);color:var(--ink);font-size:12px;border-radius:13px;box-shadow:0 2px 9px #432c1625;top:10px;right:10px;padding:7px 10px;min-height:32px}
-.tile-status{right:auto;left:10px;max-width:62%;pointer-events:none}
+.tile-status{right:auto;left:10px;max-width:62%;pointer-events:auto}
 .tile-status:empty{display:none}
 #move{left:50%;transform:translateX(-50%);bottom:34px;white-space:nowrap}
 .map.cross:after{content:'+';color:#b32e13;font:700 38px/1 monospace;position:absolute;z-index:999;left:50%;top:50%;transform:translate(-50%,-50%);text-shadow:0 0 4px white;pointer-events:none}
