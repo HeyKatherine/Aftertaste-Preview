@@ -1,7 +1,8 @@
 export const guangzhou={lat:23.126,lng:113.32};
+const gray=part=>'https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_'+part+'/MapServer/tile/{z}/{y}/{x}';
 const layers=[
   ['标准','https://tile.openstreetmap.org/{z}/{x}/{y}.png','© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'],
-  ['简洁','https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png','© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> © <a href="https://carto.com/attributions">CARTO</a>'],
+  ['浅灰',gray('Base'),'Tiles © Esri, HERE, Garmin, OpenStreetMap contributors',gray('Reference')],
 ];
 export function createMap(host,{origin,radius,rows=[],pick=false,centre,zoom,onMove,onTap,onSelect}){
   const target=host.querySelector('.tiles');
@@ -25,16 +26,18 @@ export function createMap(host,{origin,radius,rows=[],pick=false,centre,zoom,onM
   else if(points.length)map.fitBounds(origin?[origin,...points]:points,{padding:[32,32],maxZoom:16});
   else map.setView(origin||guangzhou,origin?15:12);
   const notice=host.querySelector('.tile-status'),toggle=host.querySelector('.base');
-  let layer,timer,tries=0,removed=false;
+  let layer,labels,timer,tries=0,removed=false;
   function mount(n){
     if(removed)return;
     clearTimeout(timer);
     if(layer)map.removeLayer(layer);
-    const [name,url,attribution]=layers[n];
+    if(labels){map.removeLayer(labels);labels=null;}
+    const [name,url,attribution,reference]=layers[n];
     toggle.textContent=name+' ⇄';
     toggle.onclick=()=>{tries=0;mount((n+1)%layers.length);};
     let loaded=false;
-    const active=layer=L.tileLayer(url,{attribution,maxNativeZoom:18,maxZoom:19});
+    const limits={maxNativeZoom:reference?16:19,maxZoom:19};
+    const active=layer=L.tileLayer(url,{attribution,...limits});
     const fallback=()=>{
       if(loaded||layer!==active||removed)return;
       if(++tries<layers.length)mount((n+1)%layers.length);
@@ -51,6 +54,7 @@ export function createMap(host,{origin,radius,rows=[],pick=false,centre,zoom,onM
     active.on('load',fallback);
     timer=setTimeout(fallback,6500);
     active.addTo(map);
+    if(reference)labels=L.tileLayer(reference,{...limits,zIndex:2}).addTo(map);
   }
   mount(sessionStorage.getItem('aftertaste-base')==='1'?1:0);
   if(!pick&&origin){
