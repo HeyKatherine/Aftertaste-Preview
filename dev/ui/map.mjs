@@ -25,15 +25,22 @@ function domesticCRS(){
 
 export function createMap(host,options){
   const toggle=host.querySelector('.base'),notice=host.querySelector('.tile-status');
-  const key='aftertaste-map-v4';
-  let active,index,remaining,dead=false;
+  const key='aftertaste-map-v5';
+  const styles=['浅灰','标准','原色'];
+  function applyStyle(style){
+    host.dataset.tone=style;
+    toggle.textContent=style+' ⇄';
+    toggle.title='切换底图颜色';
+  }
+  const preferred=localStorage.getItem('aftertaste-map-tone');
+  applyStyle(styles.includes(preferred)?preferred:styles[0]);
+  let active,remaining,dead=false;
   function mount(i,attempts){
     if(dead)return;
     const view=active?{centre:active.map.getCenter(),zoom:active.map.getZoom()}:{};
     active?.destroy();
     remaining=attempts;
-    index=i;
-    toggle.textContent=layers[i][0]+' ⇄';
+
     notice.textContent='正在加载底图…';
     active=renderMap(host,{...options,...view},i,ok=>{
       if(dead)return;
@@ -49,7 +56,11 @@ export function createMap(host,options){
     });
   }
   const retry=()=>mount(0,layers.length);
-  toggle.onclick=()=>mount((index+1)%layers.length,layers.length);
+  toggle.onclick=()=>{
+    const next=styles[(styles.indexOf(host.dataset.tone)+1)%styles.length];
+    applyStyle(next);
+    localStorage.setItem('aftertaste-map-tone',next);
+  };
   notice.onclick=retry;
   const saved=Number(sessionStorage.getItem(key));
   mount(layers[saved]?saved:0,layers.length);

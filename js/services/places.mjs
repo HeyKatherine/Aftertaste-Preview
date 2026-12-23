@@ -48,3 +48,34 @@ export async function search(keyword,city,page=1) {
     })]);
   } finally {clearTimeout(timeout);}
 }
+
+// For occasional, explicit searches in the preview. No GPS or collection data.
+const cache=new Map();
+export function placeResults(features){
+  const points=[];
+  for(const feature of features){
+    const p=feature.properties;
+    if(!p?.name||feature.geometry?.type!=='Point')continue;
+    const [lng,lat]=feature.geometry.coordinates;
+    if(!Number.isFinite(lng)||!Number.isFinite(lat)||Math.abs(lat)>85||Math.abs(lng)>180)continue;
+    if(points.some(v=>v.name===p.name&&Math.hypot(v.lat-lat,v.lng-lng)<.0015))continue;
+    const street=[...new Set([p.city,p.district,p.street,p.housenumber].filter(v=>v&&v!==p.name))].join(' · ');
+    points.push({name:p.name,street,lat,lng});
+  }
+  return points;
+}
+export async function publicPlaces(keyword,city){
+  const q=[city,keyword].filter(Boolean).join(' ');
+  if(cache.has(q))return cache.get(q);
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),7500);
+  try{
+    const response=await fetch('https://photon.komoot.io/api/?'+new URLSearchParams({limit:8,q}),
+      {signal:controller.signal,credentials:'omit'});
+    if(!response.ok)throw Error('搜索服务暂不可用');
+    const rows=placeResults((await response.json()).features);
+    if(cache.size>=40)cache.delete(cache.keys().next().value);
+    cache.set(q,rows);
+    return rows;
+  }finally{clearTimeout(timer);}
+}

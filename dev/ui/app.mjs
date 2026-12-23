@@ -1,11 +1,11 @@
 import {loadTrial,createTrial,updateTrial,trialPhoto} from '../../js/data/trial.mjs';
 import {upgrade} from './upgrade.mjs';
-import {createMap,guangzhou} from './map.mjs?v=maps4';
+import {createMap,guangzhou} from './map.mjs?v=maps5';
 import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs';
 import { art, icon } from './art.mjs';
 import {collect} from './collect.mjs';
 import {parseShare,categoryFor,dpURL} from '../../js/services/dianping.mjs';
-import {configure,configured,search} from '../../js/services/places.mjs';
+import {configure,configured,search,publicPlaces} from '../../js/services/places.mjs?v=maps5';
 import { label, modes, matches, sorts, searchLibrary, recorded, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs';
 
 const $ = s => document.querySelector(s);
@@ -116,7 +116,7 @@ const pool=()=>findRows(shops,state);
 const reference=()=>state.origin?.name||'选择位置';
 let liveMap,picker,view,moveTo,options=[],draftFilters;
 function tiles(){
-  return '<div class="tiles"></div><button class="base" aria-label="切换底图"></button><button type="button" class="tile-status" aria-live="polite"></button>';
+  return '<div class="tiles"></div><button class="base" aria-label="切换底图颜色"></button><button type="button" class="tile-status" aria-live="polite"></button>';
 }
 function mapPanel(){
   return '<div class="map" id="geo">'+tiles()+
@@ -186,37 +186,52 @@ function position(){
     ${button(icon('map')+'地图选点','pick','light full')}
     <div class="row"><input id="placeCity" aria-label="城市" class="city" placeholder="城市" value="${esc(localStorage.getItem('find-city')||'广州')}">
     <input type="search" id="keyword" aria-label="地点" placeholder="商圈、地标或店名"></div>
-    ${button('搜索地点','searchPlace','light full')}
-    <p class="sub">${configured()?'同时搜索高德与收藏地址':'仅搜索收藏地址。高德搜索需先在「我的」配置。'}</p>
-    <div id="pois"></div>
+    ${button('在线搜索地点','searchPlace','light full')}
+    <small>输入时只查收藏。点击搜索将城市和关键词发送给${configured()?'高德':'Photon · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}。</small>
+    <div id="placeStatus" role="status" class="sub"></div><div id="pois"></div>
     ${state.origin?button('清除参考点','unset','full sub'):''}`);
   $('#positionInput').onkeydown=e=>{if(e.key==='Enter')coordinates();};
-  $('#keyword').onkeydown=e=>{if(e.key==='Enter')searchPlace();};
-  showPlaces(localPlaces('',''));
+  $('#keyword').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)searchPlace();};
+  $('#keyword').oninput=$('#placeCity').oninput=refreshPlaces;
+  refreshPlaces();
 }
 function localPlaces(q,city){
-  return shops.flatMap(r=>r.addresses.filter(a=>validLocation(a.location)&&(!city||!a.city||a.city===city)&&
-    [r.name,a.name,a.street,a.district,a.city].join(' ').includes(q)).map(a=>({...a.location,name:r.name+' '+(a.name||''),street:a.street})));
+  const term=q.toLowerCase();
+  return shops.flatMap(r=>r.addresses.filter(a=>validLocation(a.location)&&(!city||!a.city||Utils.shortCityName(a.city)===city)&&
+    [r.name,a.name,a.street,a.district,a.city].join(' ').toLowerCase().includes(term)).map(a=>({...a.location,
+      name:[r.name,a.name!==r.name?a.name:''].filter(Boolean).join(' · '),street:a.street})));
 }
-function showPlaces(list){
-  options=list;
-  $('#pois').innerHTML=list.map((p,i)=>button('<span class="grow">'+esc(p.name)+'<small>'+esc(p.street||'')+'</small></span>','result:'+i,'light choice')).join('');
+function showPlaces(local,online=[]){
+  options=[...local,...online];
+  const section=(title,list,offset)=>list.length?'<h3>'+title+'</h3>'+list.map((p,i)=>button('<span class="grow">'+esc(p.name)+'<small>'+esc(p.street||'')+'</small></span>','result:'+(i+offset),'light choice')).join(''):'';
+  $('#pois').innerHTML=section('收藏地址',local,0)+section('在线地点',online,local.length);
+}
+let placeRun=0;
+function refreshPlaces(){
+  const q=$('#keyword').value.trim(),city=Utils.shortCityName($('#placeCity').value.trim());
+  const local=localPlaces(q,q?city:'');
+  showPlaces(local);
+  const status=$('#placeStatus'),btn=dialog.querySelector('[data-act=searchPlace]');
+  btn.disabled=!q;
+  status.textContent=q&&!local.length?'收藏中没有匹配地址，可在线搜索。':'';
+  return {q,city,local,status,btn,run:++placeRun};
 }
 async function searchPlace(){
-  const box=$('#pois'),q=$('#keyword').value.trim(),city=Utils.shortCityName($('#placeCity').value.trim());
-  const rows=localPlaces(q,city);
-  $('#geoError').textContent='';
-  if(q&&configured()&&city){
-    box.textContent='搜索中…';
-    localStorage.setItem('find-city',city);
-    try{
-      const response=await search(q,city);
-      for(const p of response.rows)if(validLocation(p.location))rows.push({...p.location,name:p.name,street:p.address});
-    }catch(e){if(box.isConnected)$('#geoError').textContent=e.message;}
-  }
-  if(!box.isConnected)return;
-  showPlaces(rows);
-  if(!rows.length)box.textContent='没有匹配的地点，试试地图选点。';
+  if(dialog.querySelector('[data-act=searchPlace]').disabled)return;
+  const {q,city,local,status,btn,run}=refreshPlaces();
+  const current=()=>status.isConnected&&dialog.open&&placeRun===run;
+  btn.disabled=true;
+  status.textContent='正在查找地点…';
+  localStorage.setItem('find-city',city);
+  try{
+    const online=configured()?(await search(q,city)).rows.filter(p=>validLocation(p.location))
+      .map(p=>({...p.location,name:p.name,street:p.address})):await publicPlaces(q,city);
+    if(!current())return;
+    showPlaces(local,online);
+    status.textContent=online.length?'':'没有找到在线地点，可换个地标名或地图选点。';
+  }catch{
+    if(current())status.textContent='在线搜索暂不可用，仍可选择收藏地址或地图选点。';
+  }finally{if(current())btn.disabled=false;}
 }
 function coordinates(){
   const point=parsePosition($('#positionInput').value);

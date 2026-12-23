@@ -176,3 +176,6 @@ h1{flex-shrink:0}
 .origin-dot:after{content:'';position:absolute;inset:-8px;border:2px solid #1673ed;border-radius:50%;animation:locatePulse 1.4s ease-out 3;opacity:0}
 @keyframes locatePulse{from{opacity:1;transform:scale(.65)}to{opacity:0;transform:scale(2)}}
 @media(prefers-reduced-motion:reduce){.origin-dot:after{animation:none}}
+/* Restrict colour treatment to the road tiles. Keep pins and GPS vivid. */
+.map[data-tone="浅灰"] .leaflet-tile-pane{filter:grayscale(1) contrast(.65) brightness(1.17)}
+.map[data-tone="标准"] .leaflet-tile-pane{filter:saturate(.42) contrast(.85) brightness(1.07)}
