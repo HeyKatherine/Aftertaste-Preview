@@ -1,6 +1,6 @@
 import {loadTrial,createTrial,updateTrial,trialPhoto} from '../../js/data/trial.mjs';
 import {upgrade} from './upgrade.mjs';
-import {createMap,guangzhou} from './map.mjs?v=maps7';
+import {createMap,guangzhou} from './map.mjs?v=maps8';
 import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs';
 import { art, icon } from './art.mjs';
 import {collect} from './collect.mjs';
@@ -116,7 +116,7 @@ const pool=()=>findRows(shops,state);
 const reference=()=>state.origin?.name||'选择位置';
 let liveMap,picker,view,moveTo,options=[],draftFilters;
 function tiles(){
-  return '<div class="tiles"></div><button class="base" aria-label="切换底图颜色"></button><button type="button" class="tile-status" aria-live="polite"></button>';
+  return '<div class="tiles"></div><button type="button" class="tile-status" aria-live="polite"></button>';
 }
 function mapPanel(){
   return '<div class="map" id="geo">'+tiles()+
