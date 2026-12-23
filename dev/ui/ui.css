@@ -172,3 +172,7 @@ h1{flex-shrink:0}
 #positionInput{margin:8px 0}
 #geoError:empty{display:none}
 #manualPosition summary{padding:10px 0;cursor:pointer}
+.origin-dot{background:#1673ed;border:3px solid white;border-radius:50%;box-shadow:0 0 0 9px #1673ed38,0 1px 6px #19447488;pointer-events:none}
+.origin-dot:after{content:'';position:absolute;inset:-8px;border:2px solid #1673ed;border-radius:50%;animation:locatePulse 1.4s ease-out 3;opacity:0}
+@keyframes locatePulse{from{opacity:1;transform:scale(.65)}to{opacity:0;transform:scale(2)}}
+@media(prefers-reduced-motion:reduce){.origin-dot:after{animation:none}}

@@ -17,7 +17,11 @@ export function createMap(host,{origin,radius,rows=[],pick=false,centre,zoom,onM
   }
   const points=[...groups.values()].map(g=>g[0].address.location);
   if(centre)map.setView(centre,zoom||15);
-  else if(origin&&radius)map.fitBounds(L.latLng(origin).toBounds(radius*2),{padding:[14,14],maxZoom:17});
+  else if(origin&&radius){
+    const bounds=L.latLng(origin).toBounds(radius*2);
+    map.setView(origin,Math.min(17,map.getBoundsZoom(bounds,false,L.point(28,28))));
+  }
+  else if(origin?.gps)map.setView(origin,15);
   else if(points.length)map.fitBounds(origin?[origin,...points]:points,{padding:[32,32],maxZoom:16});
   else map.setView(origin||guangzhou,origin?15:12);
   const notice=host.querySelector('.tile-status'),toggle=host.querySelector('.base');
@@ -51,7 +55,8 @@ export function createMap(host,{origin,radius,rows=[],pick=false,centre,zoom,onM
   mount(sessionStorage.getItem('aftertaste-base')==='1'?1:0);
   if(!pick&&origin){
     if(radius)L.circle(origin,{radius,color:'#bd452e',dashArray:'5 6',weight:1.6,fillOpacity:0.05,interactive:false}).addTo(map);
-    L.circleMarker(origin,{radius:8,weight:3,color:'white',fillColor:'#2175cd',fillOpacity:1,interactive:false}).addTo(map);
+    const icon=L.divIcon({className:'origin-dot',iconSize:[20,20],iconAnchor:[10,10]});
+    L.marker(origin,{icon,pane:'tooltipPane',interactive:false,keyboard:false}).addTo(map);
   }
   for(const group of groups.values()){
     const {address,shop}=group[0];

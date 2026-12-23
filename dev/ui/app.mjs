@@ -1,6 +1,6 @@
 import {loadTrial,createTrial,updateTrial,trialPhoto} from '../../js/data/trial.mjs';
 import {upgrade} from './upgrade.mjs';
-import {createMap,guangzhou} from './map.mjs';
+import {createMap,guangzhou} from './map.mjs?v=loc2';
 import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs';
 import { art, icon } from './art.mjs';
 import {collect} from './collect.mjs';
@@ -164,10 +164,10 @@ function find(){
     ${missing?button(missing+' 家有地址待定位 · 去补充 '+icon('next',14),'pending','sub full'):''}
     </div></div>`;
 }
-function setOrigin(p,name){
+function setOrigin(p,name,gps=false){
   if(!validLocation(p))return toast('坐标无效');
   const first=!state.origin;
-  state.origin={lat:p.lat,lng:p.lng,name};
+  state.origin={lat:p.lat,lng:p.lng,name,gps};
   if(first)state.radius=1000;
   view=null;save();
 }
@@ -228,24 +228,39 @@ function gps(){
   btn.disabled=true;
   error.textContent='定位中…';
   const current=()=>error.isConnected&&dialog.open;
+  btn.textContent='正在获取位置…';
   function failed(e){
     if(!current())return;
     btn.disabled=false;
+    btn.textContent='重试定位';
     error.textContent=e.code===1?'未获定位权限，请在手机定位服务及浏览器的网站设置中允许使用位置。':
       e.code===3?'定位超时，请重试或使用地图选点。':'暂时无法取得坐标，请检查定位服务或使用地图选点。';
   }
   function locate(precise){
-    navigator.geolocation.getCurrentPosition(({coords})=>{
+    let settled=false;
+    const deadline=setTimeout(()=>finish(null,{code:3}),precise?12000:8000);
+    function finish(coords,e){
+      if(settled)return;
+      settled=true;
+      clearTimeout(deadline);
       if(!current())return;
+      if(e){
+        if(!precise||e.code===1)return failed(e);
+        error.textContent='精确定位暂不可用，正在尝试普通定位…';
+        return locate(false);
+      }
       const point={lat:coords.latitude,lng:coords.longitude};
       if(!validLocation(point))return failed({});
-      setOrigin(point,'我的位置');
-    },e=>{
-      if(!current())return;
-      if(!precise||e.code===1)return failed(e);
-      error.textContent='精确定位暂不可用，正在尝试普通定位…';
-      locate(false);
-    },{enableHighAccuracy:precise,timeout:precise?9000:6000,maximumAge:precise?0:30000});
+      setOrigin(point,'我的位置',true);
+      window.scrollTo(0,0);
+      const accuracy=Number.isFinite(coords.accuracy)?' · 精度约 '+fmt(coords.accuracy):'';
+      toast((state.map?'已定位到蓝点':'已按当前位置排序')+accuracy);
+    }
+    try{
+      navigator.geolocation.getCurrentPosition(
+        pos=>finish(pos.coords),err=>finish(null,err),
+        {enableHighAccuracy:precise,timeout:precise?9000:6000,maximumAge:precise?0:30000});
+    }catch(err){finish(null,err);}
   }
   locate(true);
 }
