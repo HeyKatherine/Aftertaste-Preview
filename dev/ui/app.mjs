@@ -63,7 +63,7 @@ function chips(list,value,action) {
   return '<div class="chips">'+list.map((n,i)=>button(esc(n),action+':'+i,n===value?'on':'','aria-pressed="'+(n===value)+'"')).join('')+'</div>';
 }
 function sheet(title,body,footer='') {
-  dialog.classList.remove('record','editing','albumOnly','collecting','launch');
+  dialog.classList.remove('record','editing','albumOnly','collecting','launch','filterPanel','drawing','categoryPanel');
   picker?.destroy();picker=null;
   dialog.oninput=null;collectActions={};
   dialog.innerHTML = `<div class="sheet-head row between"><h2 id="sheet-title">${title}</h2>
@@ -109,6 +109,28 @@ function card(r,find=false,reason='',row) {
     <small class="cut ${find?'accent':''}">${esc(hint)}</small></span>`,'detail:'+r.id+(find?':'+row.first.index:''),'card');
 }
 const radii=[500,1000,3000,5000,0];
+const themeNames=['跟随系统','浅色','深色'];
+const themes=['','light','dark'];
+const prefKey='aftertaste.v2.preferences';
+let preferencesData={};
+try{preferencesData=JSON.parse(localStorage.getItem(prefKey))||{}}catch{}
+let defaultRadius=radii.includes(preferencesData.radius)?preferencesData.radius:1000;
+const systemDark=matchMedia('(prefers-color-scheme: dark)');
+function syncAppearance(){
+  document.documentElement.dataset.theme=theme;
+  document.documentElement.classList.toggle('darkUI',theme==='dark'||(!theme&&systemDark.matches));
+}
+systemDark.addEventListener('change',syncAppearance);
+let theme=themes.includes(preferencesData.theme)?preferencesData.theme:'';
+syncAppearance();
+function savePreference(radius,appearance){
+  try{localStorage.setItem(prefKey,JSON.stringify({radius,theme:appearance}))}
+  catch{return toast('浏览器无法保存设置，请检查储存权限')}
+  const changeRange=radius!==defaultRadius;
+  defaultRadius=radius;theme=appearance;syncAppearance();
+  if(state.origin&&changeRange){state.radius=radius;view=null;drawer.selected=null;}
+  save();toast('偏好已保存在本机');
+}
 const fmt=n=>n==null?'':n>=1000?+(n/1000).toFixed(1)+' km':Math.round(n)+' m';
 const rangeText=n=>n?fmt(n):'不限距离';
 const distance=a=>distanceFrom(state.origin,a.location);
@@ -239,7 +261,7 @@ function refreshDrawer(){
 }
 function find(){
   const f=state.filters;
-  const n=Object.values(f).filter(x=>x.length).length;
+  const n=filterKeys.reduce((sum,k)=>sum+f[k].length,0)+Number(!!(f.min||f.max));
   return brand()+`<h1>今天吃什么？</h1>
     <div class="mapTools row">
      ${button(icon('pin',16)+'<span>'+esc(reference())+'</span>','place','ref pill')}
@@ -252,7 +274,7 @@ function setOrigin(p,name,gps=false){
   drawer.selected=null;drawer.scroll=0;drawer.stop=1;
   const first=!state.origin;
   state.origin={lat:p.lat,lng:p.lng,name,gps};
-  if(first)state.radius=1000;
+  if(first)state.radius=defaultRadius;
   view=null;save();
 }
 function position(){
@@ -386,60 +408,109 @@ async function picked(){
   if(await replaceShop(next))detail(next,k);
 }
 const filterKeys=['categories','subcategories','ratings','cities','scenes'];
-function filters(){
+let draftRadius,draftMode;
+function filters(keep=false){
   const f=draftFilters;
   const unique=a=>[...new Set(a.filter(Boolean))];
   const subs=unique(shops.filter(r=>!f.categories.length||f.categories.includes(r.cuisine))
     .flatMap(r=>[r.subcategory,...r.addresses.map(a=>a.subcategory)]));
   f.subcategories=f.subcategories.filter(v=>subs.includes(v));
   const groups=[['分类',model.categories],['细分类',subs],['评价',Constants.RATINGS.slice(0,3)],
-    ['城市',unique(shops.flatMap(r=>r.addresses.map(a=>a.city)))],['用餐场景',Constants.SCENES]];
-  const y=dialog.scrollTop;
-  sheet('筛选餐厅',`<p class="sub">同组任选其一，不同组需同时满足。</p>
-    <h3>人均预算（元）</h3><div class="row">${['min','max'].map((k,i)=>'<input type="number" min="0" placeholder="'+['最低','最高'][i]+'" id="'+k+'" value="'+esc(f[k])+'">').join(' 至 ')}</div>
-    ${groups.map(([title,values],g)=>values.length?'<h3>'+title+'</h3><div class="chips">'+values.map((v,i)=>
-      button(esc(v),'toggle:'+g+':'+i,f[filterKeys[g]].includes(v)?'on':'')).join('')+'</div>':'').join('')}
-    <small>设置预算时不含价格未知的门店。默认排除踩雷。</small>`,
+    ['城市',unique(shops.flatMap(r=>r.addresses.map(a=>a.city)))],['用餐场景',unique([...Constants.SCENES,...shops.flatMap(r=>r.scene||[])])]];
+  const y=keep?dialog.querySelector('.content').scrollTop:0;
+  sheet('筛选餐厅',`
+    ${state.origin?'<h3>距离 · '+esc(reference())+'</h3>'+chips(radii.map(rangeText),rangeText(draftRadius),'filterRange'):'<p class="sub">尚未选择位置，包含所有已定位门店。</p>'}
+    <h3>收藏状态</h3>${chips(modes.slice(0,4),draftMode,'filterMode')}
+    <h3>人均预算</h3><div class="row">${['min','max'].map((k,i)=>'<input aria-label="'+['最低人均','最高人均'][i]+'" type="number" inputmode="decimal" min="0" step="any" placeholder="'+['最低 ¥','最高 ¥'][i]+'" id="'+k+'" value="'+esc(f[k])+'">').join(' 至 ')}</div>
+    <small>设置预算后，未知价格的门店不参与。</small>
+    ${groups.map(([title,values],g)=>values.length?'<h3>'+title+'</h3><div class="chips">'+values.map((v,i)=>{
+      const active=f[filterKeys[g]].includes(v);
+      return button(esc(v),'toggle:'+g+':'+i,active?'on':'','aria-pressed="'+active+'"');
+    }).join('')+'</div>':'').join('')}
+    <small>同组满足一项即可，不同组需同时满足。踩雷餐厅不参与。</small>`,
     button('重置','resetFilters','light')+button('查看','apply','solid'));
-  dialog.scrollTop=y;
+  dialog.classList.add('filterPanel');
+  dialog.querySelector('.content').scrollTop=y;
   options=groups.map(g=>g[1]);
   function refresh(){
     f.min=$('#min').value;f.max=$('#max').value;
-    const invalid=+f.min<0||+f.max<0||f.max!==''&&+f.min>+f.max;
+    const invalid=!$('#min').validity.valid||!$('#max').validity.valid||f.max!==''&&+f.min>+f.max;
     const submit=$('[data-act="apply"]');
+    const count=findRows(shops,{...state,find:draftMode,radius:draftRadius,filters:f}).length;
     submit.disabled=invalid;
-    submit.textContent=invalid?'请核对人均范围':'查看 '+findRows(shops,{...state,filters:f}).length+' 家';
+    submit.textContent=invalid?'请核对人均范围':'查看 '+count+' 家';
   }
   dialog.oninput=refresh;refresh();
 }
 function toggle(g,i){
   const values=draftFilters[filterKeys[g]],v=options[g][i];
   if(values.includes(v))values.splice(values.indexOf(v),1);else values.push(v);
-  filters();
+  if(filterKeys[g]==='ratings'&&values.length){
+    if(draftMode==='想去'||draftMode==='必回访'&&!values.includes('必回访'))draftMode='全部';
+  }
+  filters(true);
 }
+
+let deck=[],pos=0,source='';
 function draw(){
-  deck=shuffle(pool());
-  if(!deck.length)return toast('没有可选的店，请调整筛选或补充定位');
-  if(deck.length===1)return detail(deck[0].shop,deck[0].first.index);
+  const where=[state.origin?reference()+' · '+rangeText(state.radius):'已定位的餐厅',state.find==='全部'?'':state.find].filter(Boolean).join(' · ');
+  startDeck(pool(),where);
+}
+function drawLibrary(){
+  const {hits}=searchLibrary(shops,state,model.renames);
+  startDeck(hits.filter(r=>r.myRating!=='踩雷').map(shop=>{
+    const address=nearby(shop)[0]||shop.addresses[0];
+    return {shop,first:address&&{address,index:shop.addresses.indexOf(address),meters:distance(address),price:address.pricePerPerson??shop.pricePerPerson}};
+  }),state.query.trim()?'食单 · 搜索结果':'食单 · '+state.library);
+}
+function startDeck(rows,title){
+  if(!rows.length)return toast('没有可选的店，请调整筛选');
+  source=title;
+  deck=shuffle(rows);
   pos=0;showCard();
 }
-let deck,pos;
+function reshuffle(){
+  const last=deck[pos];
+  deck=shuffle(deck);
+  if(deck.length>1&&last===deck[0])[deck[0],deck[1]]=[deck[1],deck[0]];
+  pos=0;showCard();
+}
+function stepCard(delta){
+  if(!deck[pos+delta])return;
+  pos+=delta;showCard();
+}
 function showCard(){
   const {shop:r,first:b}=deck[pos];
-  sheet('帮我选　'+(pos+1)+' / '+deck.length,`<div class="draw">${cover(r)}<h2>${esc(r.name)}</h2>
-    <b>${esc([label(r),r.cuisine,cost({pricePerPerson:b.price}),fmt(b.meters)].filter(Boolean).join(' · '))}</b>
-    <p>${esc(b.address.name||b.address.street||'')}</p><p class="sub">${esc(r.notes||r.dishes?.join('、')||'')}</p></div>`,
-    (pos?button('上一家','prev','light'):'')+
-    (pos===deck.length-1?button('重新抽','draw','light'):button('换一家','next','light'))+
-    button('就这家','detail:'+r.id+':'+b.index,'solid'));
-  const card=$('.draw');
-  let x,y;
-  card.ontouchstart=e=>{x=e.touches[0].clientX;y=e.touches[0].clientY;};
+  const meta=[r.cuisine,b?.address.name||b?.address.street].filter(Boolean).join(' · ');
+  const facts=[fmt(b?.meters),cost({pricePerPerson:b?.price??r.pricePerPerson})].filter(Boolean).join(' · ');
+  const photo=!!r.photos?.length;
+  const multi=deck.length>1;
+  const last=pos===deck.length-1;
+  const branch=r.id+(b?':'+b.index:'');
+  sheet('帮我选',`<div class="row between"><h1>就吃这家？</h1>${multi?button(icon('die')+' 洗牌','reshuffle','pill'):''}</div>
+    <p class="sub">${esc(source)} · ${deck.length} 家候选</p>
+    <section class="ticket">
+      <div class="row between"><b>PICK　${String(pos+1).padStart(2,'0')} / ${String(deck.length).padStart(2,'0')}</b>${mark(label(r))}</div>
+      <div class="${photo?'print':'illustration'}">${cover(r)}</div>
+      <h2>${esc(r.name)}</h2><small>${esc(meta)}</small>
+      <p>${esc(r.notes||r.dishes?.join('、')||'')}</p>
+      <div class="stub row between"><b>${esc(facts)}</b>${button('看详情','detail:'+branch,'pill')}</div>
+    </section>
+    ${multi?'<div class="row">'+button('上一家','prev','grow pill',pos?'':'disabled')+button(last?'再抽一轮':'换一家 →',last?'reshuffle':'next','grow pill')+'</div><p class="sub tip">左右滑动换卡 · 每家餐厅每轮只出现一次</p>':button('返回候选','close','full pill')}
+    ${validLocation(b?.address.location)?button('去这里 ↗','route:'+branch,'full direct'):''}`);
+  dialog.classList.add('drawing');
+  const card=$('.ticket');
+  card.querySelector('[data-act^="detail:"]').onclick=e=>{
+    e.stopPropagation();
+    detail(r,b?.index);
+    $('#sheet-title').insertAdjacentHTML('afterend',button('返回抽卡','returnTicket','accent'));
+  };
+  let start;
+  card.ontouchstart=e=>{start=e.touches.length===1?e.touches[0]:null};
   card.ontouchend=e=>{
-    const dx=e.changedTouches[0].clientX-x,dy=e.changedTouches[0].clientY-y;
-    if(Math.abs(dx)>55&&Math.abs(dx)>Math.abs(dy)&&deck[pos+(dx<0?1:-1)]){
-      pos+=dx<0?1:-1;showCard();
-    }
+    if(!start)return;
+    const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY;
+    if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy))stepCard(dx<0?1:-1);
   };
 }
 function route(r,k){
@@ -467,18 +538,6 @@ function libraryCard(r,reason,index,act='detail:'+r.id){
   return button(`<i>${String(index+1).padStart(2,'0')}</i>${cover(r)}
     <span class="grow"><span class="entryName"><strong class="cut">${esc(r.name)}</strong><small>${esc(r.cuisine||'')}</small></span>
     ${text?'<span class="cut excerpt">'+esc(text)+'</span>':''}</span>${mark(label(r))}`,act,'entry');
-}
-function drawLibrary(){
-  const {hits}=searchLibrary(shops,state,model.renames);
-  const candidates=shuffle(hits.filter(r=>r.myRating!=='踩雷'));
-  let n=0;
-  function show(){
-    const r=candidates[n];
-    sheet('从食单中选 · '+(n+1)+' / '+candidates.length,`<div class="draw">${cover(r)}<h2>${esc(r.name)}</h2><p>${esc(r.notes||r.dishes?.join('、')||r.cuisine||'')}</p></div>`,
-      (candidates.length>1?button('换一家','cycleLibrary','light'):'')+button('查看详情','detail:'+r.id,'solid'));
-    collectActions.cycleLibrary=()=>{n=(n+1)%candidates.length;show()};
-  }
-  if(candidates.length)show();
 }
 function results() {
   const q=state.query.trim();
@@ -672,16 +731,17 @@ async function removeWish(r){
   if(!await persist())return;save();toast('已移出想去，可在「我的」恢复');
 }
 function mine() {
-  const stats=[['餐厅',shops.length],['去过',shops.filter(r=>r.status==='visited').length],['地址',shops.flatMap(r=>r.addresses).length]];
+  const stats=[['餐厅',shops.length],['想去',shops.filter(r=>r.status==='wishlist').length],['必回访',shops.filter(r=>r.myRating==='必回访').length]];
   const row=(name,key)=>button(name+icon('next',16),key,'between full');
-  return `<div class="narrow"><header><h1>我的</h1><span class="badge must">${inTrial?'真实数据试用库':'回味 2.0 · 体验版'}</span></header>
+  return `<div class="narrow"><header><h1>我的回味</h1><span class="badge must">${inTrial?'真实数据试用库':'回味 2.0 · 体验版'}</span></header>
     ${unavailable?'<p>无法读取试用库，请检查浏览器储存权限。当前为原体验收藏。</p>':''}
     ${trial?'<div class="block"><b>'+ (inTrial?'正在使用备份副本':'正在使用原体验收藏')+'</b><p class="sub">两个收藏库独立保存在本机，修改不会同步至旧版。请保留完整备份。</p>'+
       button(inTrial?'切回原体验收藏':'进入真实数据试用库','switchLibrary','light full')+'</div>':''}
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
+    <h3>使用偏好</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>餐厅整理</h3><div class="block">${row('待补地址 · '+shops.filter(pending).length,'pending')}
     ${row('已移出想去 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('历史心愿','history')}</div>
-    <h3>数据与偏好</h3><div class="block">${row('旧版备份迁移预览','backup')}${row('外观','theme')}${row('地图和剪贴板','preferences')}</div>
+    <h3>本机数据</h3><div class="block">${row('旧版备份迁移预览','backup')}</div>
     <p class="sub">体验收藏只保存在当前浏览器，与线上版分开。地图可手动选点，精确参考位置仅本次使用。</p>
     ${button('查看收藏','tab:1','accent full')}</div>`;
 }
@@ -691,6 +751,7 @@ function render() {
   if(inTrial&&state.tab===1)main.insertAdjacentHTML('afterbegin','<small class="trialMark">试用副本 · 仅保存在本机</small>');
   if(state.tab===1) results();else fillPhotos(main);
   main.classList.toggle('library',state.tab===1);
+  main.classList.toggle('profilePage',state.tab===2);
   main.classList.toggle('discover',state.tab===0);
   if(state.tab===0){refreshDrawer();mountMap()}
 
@@ -786,7 +847,7 @@ function preferences(){
     <label>高德 Key<input type="password" id="key" autocomplete="off"></label>
     <label>安全密钥<input type="password" id="code" autocomplete="off"></label>
     ${configured()?button('移除高德配置','unconfigure','accent'):''}
-    <h3>剪贴板</h3><label><input id="auto" type="checkbox" ${model.auto?'checked':''}> 进入餐厅页时识别点评分享</label>
+    <h3>剪贴板</h3><label><input id="auto" type="checkbox" ${model.auto?'checked':''}> 进入食单时识别点评分享</label>
     <p class="sub">系统可能请求读取权限。只提示识别到的点评链接，不自动收藏。</p>`,
     button('保存设置','configure','solid'));
 }
@@ -804,10 +865,11 @@ async function clipboardHint(){
 }
 function categories(){
   sheet('分类管理',`<p class="sub">修改名称会同步到餐厅。输入已有名称可合并分类。</p>
-    ${model.categories.map((c,i)=>button(esc(c)+' · '+shops.filter(r=>r.cuisine===c).length+icon('next',15),'category:'+i,'light choice')).join('')}
+    <div class="categoryGrid">${model.categories.map((c,i)=>button(cover({cuisine:c})+'<b>'+esc(c)+'</b><small>'+shops.filter(r=>r.cuisine===c).length+' 家</small>','category:'+i,'light')).join('')}</div>
     <h3>记住的对应关系</h3>
     ${Object.entries(model.rules).map(([sub,cat],i)=>button(esc(sub)+' → '+esc(cat)+'　取消记忆','forget:'+i,'sub')).join('')||'<small>收藏时调整大分类，即可记住选择。</small>'}`,
     button('新增分类','category','solid'));
+  dialog.classList.add('categoryPanel');
 }
 async function changeCategory(i){
   const old=model.categories[i], next=$('#catName').value.trim();
@@ -833,7 +895,7 @@ const actions={
   spot:(id,k,r)=>selectSpot(r,k),nearby:showNearby,
   expandSpot:()=>{drawer.expanded=!drawer.expanded;refreshDrawer()},
   snap:()=>{if(drawer.selected)drawer.expanded=!drawer.expanded;else drawer.stop=(drawer.stop+1)%3;refreshDrawer()},
-  find:i=>{state.find=modes[i];view=null;render();},
+  find:i=>{state.find=modes[i];if(i===1||i===3)state.filters.ratings=[];view=null;render();},
   library:i=>{state.library=modes[i];render();},
   sort:()=>choices('排序',sorts,state.sort,'sortBy'),
   sortBy:i=>{state.sort=i;save();},
@@ -845,13 +907,17 @@ const actions={
   unset:()=>{state.origin=null;state.radius=0;view=null;save();},
   range:()=>state.origin?choices('距离范围',radii.map(rangeText),radii.indexOf(state.radius),'radius'):position(),
   radius:i=>{state.radius=radii[i];view=null;save();},
-  filters:()=>{draftFilters=structuredClone(state.filters);filters();},
-  toggle,resetFilters:()=>{draftFilters=blankFilters();filters();},
-  omit:(g,i)=>{state.filters[filterKeys[g]].splice(i,1);view=null;render();},
-  unprice:()=>{state.filters.min=state.filters.max='';view=null;render();},
+  filters:()=>{draftFilters=structuredClone(state.filters);draftMode=state.find;draftRadius=state.radius;filters();},
+  toggle,resetFilters:()=>{draftFilters=blankFilters();draftMode='全部';draftRadius=0;filters();},
+  filterMode:i=>{
+    draftMode=modes[i];
+    if(draftMode==='想去'||draftMode==='必回访')draftFilters.ratings=[];
+    filters(true);
+  },
+  filterRange:i=>{draftRadius=radii[i];filters(true)},
   clear:()=>{state.find='全部';state.filters=blankFilters();state.radius=0;view=null;render();},
-  apply:()=>{state.filters=draftFilters;view=null;save();},
-  draw,next:()=>{pos++;showCard();},prev:()=>{pos--;showCard();},
+  apply:()=>{state.find=draftMode;state.radius=draftRadius;state.filters=draftFilters;view=null;save();},
+  draw,reshuffle,returnTicket:showCard,next:()=>stepCard(1),prev:()=>stepCard(-1),
   detail:(id,k,r)=>detail(r,k),
   add:addMenu,manualNew:()=>openCollect(null,null,'',true),
   shareNew:()=>{openCollect();collectActions.paste()},
@@ -910,8 +976,10 @@ const actions={
     save();toast('设置已保存');
   },
   unconfigure:()=>{configure('','');save();},
-  theme:()=>choices('外观',['跟随系统','浅色','深色'],['','light','dark'].indexOf(document.documentElement.dataset.theme||''),'setTheme'),
-  setTheme:i=>{document.documentElement.dataset.theme=['','light','dark'][i];dialog.close();},
+  theme:()=>choices('外观',themeNames,themes.indexOf(theme),'setTheme'),
+  setTheme:i=>savePreference(defaultRadius,themes[i]),
+  defaultRange:()=>choices('默认找店范围',radii.map(rangeText),radii.indexOf(defaultRadius),'setDefaultRange'),
+  setDefaultRange:i=>savePreference(radii[i],theme),
 
 };
 document.addEventListener('click',e=>{

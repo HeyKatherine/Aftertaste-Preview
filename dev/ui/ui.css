@@ -348,3 +348,72 @@ main.discover{position:relative;max-width:660px;height:100dvh;display:flex;flex-
 .collecting .content input,.collecting .content textarea{font-size:16px}
 .collecting .content .shareBox{margin-top:4px}
 @media(max-height:580px){main.discover{height:auto;min-height:100dvh}.discover #geo{min-height:175px}#nearby[data-mode=full]{min-height:64dvh}}
+
+/* Decision ticket, filters and preferences */
+dialog.drawing[open],dialog.filterPanel[open],dialog.categoryPanel[open]{
+ display:flex;flex-direction:column;max-height:94dvh;overflow:hidden
+}
+dialog:is(.drawing,.filterPanel,.categoryPanel) .content{overflow:auto;min-height:0;overscroll-behavior:contain}
+dialog:is(.drawing,.filterPanel,.categoryPanel) :is(.sheet-head,footer){flex:none}
+dialog.drawing{
+ background:var(--sun);color:#24231d;--paper:var(--sun);--sub:#534c3e;
+ height:100dvh;max-height:100dvh;border-radius:0;margin:auto
+}
+dialog.drawing[open]{max-height:100dvh}
+.drawing .sheet-head{padding-top:calc(12px + env(safe-area-inset-top))}
+.drawing .content{padding:6px 22px calc(20px + var(--safe))}
+.drawing .pill{background:#fff9}
+.drawing .ticket{
+ margin:18px 0;padding:18px;background:#d9d1ff;border-radius:24px;overflow:hidden;
+ touch-action:pan-y;overflow-wrap:anywhere;--sub:#58526d
+}
+.ticket>.row:first-child>b{font:600 12px/1.4 ui-monospace,monospace;letter-spacing:1px}
+.ticket h2{font-size:26px;line-height:1.25;margin:12px 0 4px}
+.ticket p{font-size:14px;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.ticket .illustration{display:grid;place-items:center;height:clamp(132px,23dvh,215px)}
+.ticket .illustration :is(.art,.sketch){width:min(45dvw,19dvh,178px);height:auto;background:transparent!important;transform:rotate(-5deg);border-radius:38%}
+.ticket .print{position:relative;background:#fffef6;padding:6px 6px 12px;transform:rotate(-2deg);margin:20px 7px;box-shadow:0 4px 8px #37265324}
+.ticket .print:after{position:absolute;content:"";background:#ffe489dd;top:-8px;left:35%;width:30%;height:18px;transform:rotate(5deg)}
+.ticket .print img{width:100%;height:clamp(122px,20dvh,193px);display:block;border-radius:0}
+.ticket .stub{border-top:1.5px dashed #302a4659;margin-top:16px;padding-top:15px;position:relative;font-size:14px}
+.ticket .stub:before,.ticket .stub:after{content:"";position:absolute;background:var(--sun);width:24px;height:24px;border-radius:50%;top:-13px;left:-30px}
+.ticket .stub:after{left:auto;right:-30px}
+.ticket .stub button,.drawing .row>.pill:last-child:not(:first-child){background:#22221b;color:white}
+.drawing .tip{text-align:center;margin:12px 0 0}
+.drawing .direct{text-decoration:underline}
+.filterPanel .chips{gap:7px;margin:8px 0 14px}
+.filterPanel .chips button{white-space:normal;overflow-wrap:anywhere;padding:7px 12px;font-size:14px}
+.filterPanel input{font-size:16px}
+.filterPanel footer button:last-child{flex:2}
+.profilePage h1{font-size:29px}
+.profilePage .stats{background:var(--sun);color:#24231d}
+.profilePage .stats b{color:inherit;font:italic 32px Georgia,serif}
+.profilePage .block{padding:6px 14px}
+.profilePage .block>button{min-height:52px;padding-inline:1px}
+.profilePage h3{margin:22px 0 0;color:var(--sub);font-size:14px}
+.categoryGrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px;margin:16px 0}
+.categoryGrid button{display:grid;justify-items:center;align-content:start;gap:4px;padding:10px 2px;font-size:12px;overflow-wrap:anywhere}
+.categoryGrid :is(.art,.sketch){width:46px;height:46px}
+@media(max-width:360px){
+ .categoryGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .drawing .content{padding-inline:15px}
+ .ticket .stub{font-size:12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .drawing .ticket{animation:deal .22s ease-out}
+ @keyframes deal{from{transform:translateY(7px) rotate(-1deg);opacity:.6}}
+}
+.record [data-act=returnTicket]{font-size:13px;padding-inline:3px}
+@media(max-width:360px){.record .sheet-head{gap:4px;padding-inline:10px}.record .sheet-head button{padding-inline:8px}}
+/* Map tiles retain their own colours. */
+.darkUI main.discover,.darkUI dialog.drawing{
+ --paper:#21211c;--ink:#fffbee;--sub:#ccc9bc;--line:#ffffff2b;--coral:#e1cdff;--soft:#383830;--peach:#363329;--card:#2c2c26;
+ color:var(--ink);background:linear-gradient(#4c4023,var(--paper) 65%)
+}
+.darkUI .discover+nav:before{background:linear-gradient(transparent,#21211c 30%)}
+.darkUI .mapTools button,.darkUI .discover .profile,.darkUI .drawing .pill{background:#ffffff19}
+.darkUI .mapTools button:last-child,.darkUI .spotFoot .solid{background:#ffe27c;color:#22221b}
+.darkUI .drawing .ticket{color:#24231d;--sun:#21211c}
+.darkUI .ticket .stub button{background:#22221b}
+.darkUI .drawing .sheet-head{background:transparent}
+.darkUI .filterPanel .chips .on,.darkUI .chips .on{color:#24231d;background:var(--sun)}
