@@ -1,0 +1,247 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>回味 · 餐厅档案设计室</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e5e3db;color:#24221d;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+button,input,textarea,select{font:inherit;color:inherit;border:0;background:none;padding:0}
+button{cursor:pointer;min-height:38px;font-weight:600;touch-action:manipulation}
+button:active{opacity:.65}
+button,div,article{min-width:0}
+#page{max-width:480px;margin:auto;min-height:100dvh;background:#fffbf1;padding-bottom:calc(95px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
+nav{position:sticky;top:0;z-index:4;background:#24231f;color:#eae6dd;padding:calc(7px + env(safe-area-inset-top)) 10px 5px}
+nav div,footer,.row,.line,.choices{display:flex;align-items:center;gap:8px}
+nav button{flex:1;font-size:13px;border-radius:10px}
+nav div:first-child button[aria-pressed=true]{background:#ffe280;color:#23211c}
+nav div+div button{font-size:12px;color:#bbb8b0;min-height:36px}
+nav div+div button[aria-pressed=true]{color:#ffe280}
+nav div+div button[aria-pressed=true]:before{content:"• "}
+nav i{height:15px;border-left:1px solid #666}
+header,.line{justify-content:space-between}
+header{padding:11px 20px}
+em{font:italic 21px Georgia,serif;letter-spacing:-1px}
+small,.meta{font-size:13px;color:#70695f}
+header button,.pill{border:1px solid #29231435;border-radius:30px;padding:0 15px;font-size:13px}
+h1,h2,h3,p{margin:0}
+h1{font-size:29px;line-height:1.25;letter-spacing:-1px;margin-bottom:6px}
+h2{font-size:20px}
+h3{font-size:16px}
+article{margin:0 20px}
+section{padding:17px 0;border-top:1px solid #342b2024}
+p{white-space:pre-wrap;line-height:1.75;margin:8px 0 10px}
+.tags{display:flex;gap:6px;flex-wrap:wrap}
+.tags span{font-size:12px;border-radius:8px;background:#eee8da;padding:4px 9px}
+.ratingMark{display:grid;justify-items:center;gap:2px;font-size:11px;white-space:nowrap}
+.ratingMark svg{width:32px;border-radius:50%;padding:6px}
+.sketch{display:grid;place-items:center;aspect-ratio:1;width:100%;border-radius:20px}
+.sketch svg{width:100%}
+.photo{display:block;position:relative}
+.photo img{display:block;width:100%;aspect-ratio:21/16;border-radius:inherit}
+.photo span{position:absolute;bottom:10px;right:10px;background:#171510cc;color:white;padding:4px 10px;border-radius:24px;font-size:12px}
+.addr{width:100%;text-align:left;min-height:60px}
+.addr small{display:block;font-weight:400;margin-top:3px}
+.addr svg{flex:none}
+.grow{flex:1;text-align:left}
+.addr b{font-size:13px;white-space:nowrap}
+footer{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,480px);z-index:3;background:#fffbf1f5;border-top:1px solid #231f1917;padding:12px 18px calc(12px + env(safe-area-inset-bottom))}
+footer button,.primary{border-radius:30px;min-height:48px;flex:1;background:#f2ecdf}
+footer button:last-child,.primary{background:#24231e;color:white;flex:1.6}
+footer button small{color:#ffe281;font-weight:400;margin-left:7px}
+.hint{text-align:center;font-size:11px;color:#7e796f;padding:18px 10px}
+.A article>.photo{width:calc(100% + 40px);margin-left:-20px}
+.A h1,.A h3{font-family:Songti SC,STSong,serif}
+.A h1{font-size:34px}
+.A .title{margin:18px 0}
+.A .art{background:#f4e3bf;display:grid;place-items:center;padding:14px}
+.A .sketch{width:128px;transform:rotate(-6deg)}
+.A .kicker{font:italic 15px Georgia;letter-spacing:1px;margin:0 0 10px;color:#854725}
+.A section p{font-family:Songti SC,STSong,serif;font-size:17px}
+.B .title{padding:8px 0 22px;gap:14px}
+.B .art,.B .title .photo{width:26%;flex:none;transform:rotate(-5deg);border:4px solid white;box-shadow:0 3px 10px #31231320;border-radius:12px}
+.B .title h1{font-size:24px}
+.B .journal{background:#ffefb8;border:0;padding:18px;border-radius:20px;margin-bottom:14px}
+.B .journal p{font-size:16px;line-height:30px;background:repeating-linear-gradient(transparent 0 29px,#85673230 29px 30px)}
+.B .tags span{background:#ffffff99}
+.B .pictures{display:flex;gap:9px;margin-top:16px}
+.B .pictures button{width:42%;border:4px solid #fffcf6;box-shadow:0 2px 5px #29200222;transform:rotate(-2deg)}
+.B .pictures button+button{transform:rotate(3deg)}
+.B .visit{border:0;padding-top:4px}
+.C#page{background:#ffe27c}
+.C article{background:#fffbef;border-radius:21px;padding:19px;box-shadow:0 6px 0 #32271418}
+.C .title{margin:16px 0}
+.C .art{width:96px;margin:auto}
+.C .photo{border-radius:12px;width:100%}
+.C section{border-top:1px dashed #51462d60}
+.C .tear{position:relative;margin:0 -19px;padding:10px 19px}
+.tear:before,.tear:after{content:'';position:absolute;top:-11px;width:22px;height:22px;border-radius:50%;background:#ffe27c}
+.tear:before{left:-11px}.tear:after{right:-11px}
+.C .serial{font:12px monospace;letter-spacing:2px;margin-bottom:14px}
+.C .visit{padding-bottom:0}
+.C footer{background:#ffe27c;border:0}
+.C footer button:first-child{background:#fff6d6}
+.barcode{background:repeating-linear-gradient(90deg,#26221d 0 2px,transparent 2px 4px,#26221d 4px 5px,transparent 5px 9px,#26221d 9px 13px,transparent 13px 16px);height:20px;width:78px}
+dialog{border:0;background:#fffbf1;color:inherit;padding:20px 20px calc(22px + env(safe-area-inset-bottom));width:min(480px,100%);max-width:100%;max-height:88dvh;margin:auto auto 0;border-radius:22px 22px 0 0;overflow-wrap:anywhere}
+dialog::backdrop{background:#14110980}
+body:has(dialog[open]){overflow:hidden}
+dialog .line:first-child{margin-bottom:12px}
+dialog .addr{border-top:1px solid #3024121c;padding:12px 0}
+dialog .primary{width:100%;margin-top:15px}
+dialog img{width:100%;border-radius:12px;max-height:58dvh;object-fit:contain}
+label{display:block;font-size:13px;margin:12px 0}
+input,textarea,select{display:block;padding:10px;background:#f2ede1;width:100%;font-size:16px;border-radius:12px;margin-top:5px}
+textarea{height:95px}
+.choices button{flex:1;border-radius:16px;background:#f0ebdf;padding:8px 0}
+.choices .on{background:#ffe27c}
+@media(max-width:365px){article{margin:0 14px}.A article>.photo{width:calc(100% + 28px);margin-left:-14px}.B .title h1{font-size:21px}nav button{font-size:12px}nav div{gap:2px}.B .title{gap:8px}}
+</style>
+<div id="page"><nav aria-label="原型切换"></nav><header class="line"></header><article></article><div class="hint">交互原型 · 导航及点评为模拟 · 刷新重置<br>示例照片来自 Unsplash</div><footer></footer></div>
+<dialog aria-labelledby="dt"></dialog>
+<script>
+const paths = {
+  pin:'M12 22S4 15 4 9a8 8 0 1 1 16 0c0 6-8 13-8 13ZM15 9a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  book:'M5 3h14v18l-7-5-7 5z',
+  me:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 1 1 16 0',
+  search:'M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6',
+  plus:'M5 12h14M12 5v14',
+  map:'M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15',
+  list:'M8 6h12M8 12h12M8 18h12M3 6h1M3 12h1M3 18h1',
+  die:'M7 3h10q4 0 4 4v10q0 4-4 4H7q-4 0-4-4V7q0-4 4-4M8 8h.5M12 12h.5M16 16h.5',
+  filter:'M3 7h3m6 0h9M3 17h9m6 0h3M12 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M18 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  down:'m6 9 6 6 6-6', next:'m9 6 6 6-6 6', close:'M6 6l12 12M6 18 18 6',check:'m4 12 5 5L20 6',
+  compass:'M3 10 21 3l-7 18-3-8z',clock:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l3 2',
+};
+const icon = (name,size=19) => `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round"><path d="${paths[name]}"/></svg>`;
+
+
+function fallback(i) {
+  const plates = ['#ffdfbf','#e0edcb','#ffdacb','#f6e2bf','#cce1df','#e5deef'];
+  const fills = ['#af4426','#fffbe5','#f28360','#e0aa4c','#843d26','#db795e'];
+  const k=i%plates.length;
+  if(i===4 || i===7 || i===8) {
+    return `<svg class="art" viewBox="0 0 80 80" aria-hidden="true">
+      <rect width="80" height="80" fill="${plates[k]}"/>
+      <circle cx="38" cy="41" r="31" fill="#fffaf0"/>
+      <circle cx="38" cy="41" r="27" fill="none" stroke="#d6bc99"/>
+      <path d="M56 35h6a7 7 0 1 1 0 14h-6" stroke="#cfaf89" stroke-width="5" fill="none"/>
+      <circle cx="38" cy="41" r="23" fill="#fff8eb" stroke="#cfaf89"/>
+      <circle cx="38" cy="41" r="19" fill="${i===4?'#9a5029':'#8d9c50'}"/>
+      <path d="M38 54C13 34 32 25 38 36C45 25 63 34 38 54" fill="#ffebc9"/>
+    </svg>`;
+  }
+  const slices = Array.from({length:5},(_,n)=>`
+    <g transform="rotate(${72*n} 40 40)">
+      <rect x="31" y="18" width="18" height="14" rx="${k%2?7:4}" fill="${fills[k]}" stroke="#be7d4e"/>
+      <path d="M35 22q4-2 9 0" stroke="#ffdeb2" fill="none" stroke-width="2"/>
+    </g>`).join('');
+  return `<svg class="art" viewBox="0 0 80 80" aria-hidden="true">
+    <rect width="80" height="80" fill="${plates[k]}"/>
+    <circle cx="40" cy="43" r="32" fill="#30140a18"/>
+    <circle cx="40" cy="40" r="32" fill="#fffdf5"/>
+    <circle cx="40" cy="40" r="25" fill="#f8dfb3" stroke="#ceab73"/>
+    ${slices}<path d="M40 41Q23 32 40 34Q54 27 44 41Q49 57 38 44Q22 48 40 41" fill="#628451"/>
+  </svg>`;
+}
+
+
+const designs={
+ 轻食快餐:['#e3efd4','<path fill="#79b45a" d="M17 39Q4 27 15 24Q13 14 24 18Q31 8 37 21Q45 3 53 17Q65 11 62 25Q76 26 63 41Z"/><path fill="#b8d969" d="M19 39Q14 29 26 30Q24 17 36 25Q45 16 49 29Q60 26 58 40Z"/><circle cx="25" cy="31" r="8" fill="#ff7456"/><path d="M22 28l2-1" stroke="#fff"/><circle cx="54" cy="29" r="10" fill="#fffdf3"/><circle cx="54" cy="29" r="5" fill="#ffc645" stroke="none"/><path fill="#fffaf0" d="M10 37Q40 43 70 37Q66 63 40 63Q14 63 10 37Z"/><path d="M14 45Q40 50 66 45" stroke="#69a595" stroke-width="3"/>'],
+ 韩料:['#ffdfcd','<path fill="#645962" d="M10 35Q12 66 40 66T70 35Z"/><ellipse cx="40" cy="35" rx="30" ry="18" fill="#fff4cf"/><path fill="#acd16a" d="M14 35Q17 23 33 21L40 35Z"/><path fill="#ff8159" d="M40 35L52 22Q65 26 66 35Z"/><path stroke="#e07948" stroke-width="4" d="M23 42l9-4m-4 9 8-5m12 4 7-6"/><path fill="#fffdfa" d="M28 30Q28 22 40 24T53 34Q55 44 41 43T28 30Z"/><circle cx="40" cy="33" r="6" fill="#ffba28"/>'],
+ 东南亚菜:['#d9ecd4','<path fill="#fff6d8" d="M10 34Q13 64 40 64T70 34Z"/><ellipse cx="40" cy="34" rx="30" ry="17" fill="#ff9758"/><path d="M20 35q10-19 24 0q6 11-10 10l-5-6 8-4" fill="#ffcf98"/><path d="M21 29l8 5m3-10-1 8m8-4-4 6"/><circle cx="53" cy="23" r="12" fill="#d8ed87"/><path d="M53 12v22M42 23h22m-18-8 14 16m-14-1 14-14" stroke="#79954d"/><path d="M22 48l-6 12m12-10-6 12" stroke="#729449"/>'],
+ 酒吧:['#e5ddfa','<path d="M40 45V65M27 66H53M12 20H68L40 48Z" fill="#fffaf0"/><path d="M21 29H59L40 48Z" fill="#ff8e81"/><path d="M32 10l14 27"/><circle cx="42" cy="30" r="5" fill="#a6bd61"/><path fill="#ffca58" d="M52 10a12 12 0 1 1 12 20Z"/><path d="M58 20l12-4m-12 4 13 3"/>'],
+ 川菜湘菜:['#fbe1ce','<path fill="#ed5941" d="M14 57Q37 50 41 24C46 13 65 21 61 34Q54 61 14 57Z"/><path d="M41 24L51 22 55 30 62 31 59 22Q60 15 68 13L65 9Q53 10 51 17Z" fill="#80a74d"/><path stroke="#ffbe97" d="M47 29q-2 11-11 17"/><g fill="#b64a36"><circle cx="21" cy="25" r="4"/><circle cx="29" cy="20" r="3"/><circle cx="28" cy="30" r="3"/></g>'],
+
+ 日料:['#ffe2ca','<rect x="14" y="32" width="52" height="26" rx="13" fill="#fffdf3"/><path fill="#ff9172" d="M11 43Q13 17 41 22T69 43Q40 35 11 43Z"/><path d="M26 26l-5 12m17-15-6 14m19-12-5 12m13-8-3 9" stroke="#ffebca" stroke-width="3"/><path d="M24 49h2m8 4h2m13-6h2"/>'],
+ 甜点:['#ffe0df','<path fill="#ffd68a" d="M13 34L65 24V58L13 62Z"/><path fill="#fffaf0" d="M13 43L65 36V46L13 52Z"/><path fill="#fffaf0" d="M13 34L44 15 65 24 63 34Q55 42 51 33Q40 44 35 35L13 40Z"/><circle cx="43" cy="21" r="7" fill="#f57861"/><path d="M43 15Q43 8 51 8"/>'],
+ 西餐:['#e0eace','<path fill="#ffd67f" d="M12 23Q35 3 66 22L41 69Z"/><path d="M12 23Q35 3 66 22L62 29Q36 14 16 30Z" fill="#d79b60"/><g fill="#f57e5c"><circle cx="30" cy="33" r="6"/><circle cx="48" cy="30" r="5"/><circle cx="41" cy="49" r="5"/></g>'],
+ 火锅:['#ffdfbd','<path d="M21 20Q14 15 22 9M40 18Q34 13 40 7M57 20Q51 15 58 9M11 38H6V47H14M68 38H74V47H66"/><path fill="#ffbb59" d="M10 36L18 60Q40 70 62 60L70 36Z"/><ellipse cx="40" cy="36" rx="30" ry="13" fill="#ff8762"/><path fill="#fff2c4" d="M40 23C12 31 68 38 40 49A30 13 0 0 0 40 23Z"/><circle cx="26" cy="35" r="4" fill="#fff"/>'],
+ 烧烤:['#ffeab6','<g transform="rotate(32 40 40)">'+[27,51].map(x=>'<path d="M'+x+' 6v67"/>'+[12,27,42].map((y,i)=>'<rect x="'+(x-9)+'" y="'+y+'" width="18" height="15" rx="5" fill="'+(i===1?'#b5cc71':'#ee965b')+'"/><path d="M'+(x-4)+' '+(y+5)+'l7 4"/>').join('')).join('')+'</g>']
+};
+function dishArt(cat){
+ if(cat==='粤菜')return '<span class="sketch dim">'+('<svg viewBox="0 0 80 80" fill="#ffcc75" stroke="#372d27" stroke-width="1.8" stroke-linejoin="round"><ellipse cx="40" cy="62" rx="31" ry="7" fill="#dbaf79" stroke="none"/><path d="M9 36v16a31 14 0 0 0 62 0V36"/><path d="M9 45a31 14 0 0 0 62 0" fill="none"/><ellipse cx="40" cy="36" rx="31" ry="15"/><ellipse cx="40" cy="36" rx="27" ry="12" fill="#be773e"/>'+[[29,31],[50,32],[39,43]].map(([x,y])=>'<g transform="translate('+x+' '+y+')"><path fill="#fffbe6" d="M-11 0Q-11-6 0-12Q11-6 11 0C11 9-11 9-11 0Z"/><path d="M-5-3L0-10 4-4M0-10V-3"/></g>').join('')+'</svg>')+'</span>';
+ if(!Object.hasOwn(designs,cat))return fallback(cat==='咖啡茶饮'?4:0);
+ const [bg,art]=designs[cat];
+ return '<span class="sketch dish" style="background:'+bg+'"><svg aria-hidden="true" viewBox="0 0 80 80" fill="none" stroke="#302820" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="40" cy="66" rx="27" ry="4" fill="#3824111c" stroke="none"/>'+art+'</svg></span>';
+}
+
+const ratingMarks={
+ '必回访':['#a23d31','#ffdfcc','M12 20S3 14 3 8.8C3 3 10 3 12 7C14 3 21 3 21 8.8C21 14 12 20 12 20Z'],
+ '不错':['#456330','#e0edc8','M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M9 10v1m6-1v1M9 14q3 4 6 0'],
+ '想去':['#60478b','#e8defd','M6 21V5Q6 3 8 3H16Q18 3 18 5V21L12 16Z'],
+ '去过':['#305e6b','#dcedee','M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M8 12l3 3 5-6'],
+ '一般':['#675c47','#eee8d9','M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M9 10v1m6-1v1M9 15h6'],
+ '踩雷':['#87372e','#f6d7d1','M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M6 6l12 12']
+};
+
+function mark(value){
+ const [ink,bg,path]=ratingMarks[value]||ratingMarks['去过'];
+ return '<span class="ratingMark"><svg aria-hidden="true" style="background:'+bg+';color:'+ink+'" viewBox="0 0 24 24" fill="'+(value==='必回访'?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+path+'"/></svg>'+(Object.hasOwn(ratingMarks,value)?value:'去过')+'</span>';
+}
+const navShape='<svg viewBox="0 0 344 67" preserveAspectRatio="none" aria-hidden="true"><path fill="#191916" d="M33.5 0 H117 C141 0 139 36 172 36 S203 0 227 0 H310.5 A33.5 33.5 0 0 1 310.5 67 H33.5 A33.5 33.5 0 0 1 33.5 0Z"/></svg>';
+
+const $=s=>document.querySelector(s),dlg=$('dialog')
+const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+let style='B',count=3,multi=false,branch=0,slide=0
+const shop={name:'三木咖啡',price:32,notes:'桂花拿铁不太甜，尾调有淡淡的花香。下次想坐后院，下午四点的光最好。',tags:'桂花拿铁、巴斯克',rating:'必回访',visits:3,last:'11 月 23 日'}
+const branches=[['六运店','天河区 · 六运三街 8 号','480 m'],['天环店','天河区 · 天河路 218 号','820 m'],['体育中心店','天河区 · 体育东路 118 号','1.2 km'],['东山口店','越秀区 · 庙前西街 32 号','3.6 km'],['白鹅潭店','荔湾区 · 白鹅潭南路 8 号','8.2 km']]
+const pics=['latte','cafe','coffee'],current=()=>branches[multi?branch:0]
+const btn=(a,txt,cls='')=>`<button type="button" class="${cls}" data-a="${a}">${txt}</button>`
+function render(){
+ $('#page').className=style
+ const toggles=(arr,sel,key)=>arr.map(([v,t])=>`<button data-a="${key}:${v}" aria-pressed="${sel===v}">${t}</button>`).join('')
+ $('nav').innerHTML=`<div>${toggles([['A','A 美食杂志'],['B','B 私人食记'],['C','C 餐厅票根']],style,'style')}</div><div>${toggles([[0,'无照片'],[1,'单张'],[3,'多张']],count,'count')}<i></i>${toggles([[0,'单店'],[1,'多分店']],+multi,'multi')}</div>`
+ $('header').innerHTML=`<b>回味 <em>Aftertaste</em></b>${btn('edit','编辑档案')}`
+ const [name,street,dist]=current()
+ const photo=i=>btn('photo:'+i,`<img alt="查看照片 ${i+1}" src="photos/${pics[i]}.jpg">${!i&&count>1&&style!=='B'?'<span>1 / 3</span>':''}`,'photo')
+ const hero=count?photo(0):`<div class="art">${dishArt('咖啡茶饮')}</div>`
+ const title=`<div class="line title">${style==='B'?hero:''}<div class="grow"><h1>${safe(shop.name)}</h1><small>咖啡茶饮 · ¥${shop.price} / 人</small></div>${btn('visit',mark(shop.rating))}</div>`
+ const note=`<section class="journal"><div class="line"><h3>我的食记</h3>${btn('edit',shop.notes?'修改 ↗':'写几句 ＋')}</div>${shop.notes?`<p>${safe(shop.notes)}</p>`:''}<div class="tags">${shop.tags.split(/[、,，]/).filter(Boolean).map(s=>`<span>${safe(s)}</span>`).join('')}</div>${style==='B'&&count>1?`<div class="pictures">${photo(1)+photo(2)}</div>`:''}</section>`
+ const addr=`<section class="tear">${btn(multi?'branch':'route',icon('pin',21)+`<div class="grow">${multi?name+' · 5 家门店':'门店地址'}<small>${street}</small></div><b>${dist}</b>`+icon(multi?'down':'next',15),'addr row')}</section>`
+ const visit=`<section class="line visit"><div><b>去过 ${shop.visits} 次</b><br><small>最近一次 · ${shop.last}</small></div>${btn('visit','＋ 再次到访','pill')}</section>`
+ $('article').innerHTML=style==='A'?`<div class="kicker">Guangzhou &nbsp; / &nbsp; Café Diary &nbsp; № 03</div>`+hero+title+note+addr+visit:style==='B'?title+note+visit+addr:`<div class="line serial">GZ · NO. 003 <div class="barcode"></div></div>`+hero+title+addr+note+visit
+ $('footer').innerHTML=btn('dp','查看点评')+btn('route',`去这里 ↗ <small>${multi?name:dist}</small>`)
+}
+function sheet(title,body){
+ dlg.innerHTML=`<div class="line"><h2 id="dt">${title}</h2>${btn('close','关闭','pill')}</div>`+body
+ if(!dlg.open)dlg.showModal()
+ dlg.scrollTop=0
+}
+function gallery(){
+ sheet(`照片 ${slide+1} / ${count}`,`<img alt="餐厅照片" src="photos/${pics[slide]}.jpg">${count>1?`<div class="line">${btn('prev','‹ 上一张')}${btn('next','下一张 ›')}</div>`:''}`)
+}
+let start
+dlg.ontouchstart=e=>start=e.touches[0].clientX
+dlg.ontouchend=e=>{let dx=e.changedTouches[0].clientX-start;if(e.target.matches('img')&&Math.abs(dx)>45){slide=(slide+(dx<0?1:-1)+count)%count;gallery()}}
+document.onclick=e=>{
+ const el=e.target.closest('[data-a]')
+ if(!el)return
+ const [a,v]=el.dataset.a.split(':')
+ const [n,s,d]=current()
+ switch(a){
+ case 'style':style=v;break
+ case 'count':count=+v;break
+ case 'multi':multi=!!+v;break
+ case 'photo':slide=+v;return gallery()
+ case 'next':case 'prev':slide=(slide+(a==='next'?1:-1)+count)%count;return gallery()
+ case 'branch':return sheet('选择门店',branches.map(([name,street,dist],i)=>btn('choose:'+i,`<div class="grow">${name}<small>${street}</small></div>${dist} ${i===branch?icon('check'):''}`,'row addr')).join(''))
+ case 'choose':branch=+v;break
+ case 'route':case 'dp':return sheet(a==='route'?'导航预览':'大众点评预览',`<h3>${safe(shop.name)} · ${n}</h3><p>${s} · ${d}</p><small>仅模拟目标门店，不会打开外部应用。</small>`+(multi?btn('branch','切换门店','primary'):'')+btn('close','返回档案','primary'))
+ case 'edit':return sheet('编辑档案',`<form><label>名称<input required name="name" maxlength="32" value="${safe(shop.name)}"></label><label>人均（元）<input required type="number" min="0" max="9999" name="price" value="${shop.price}"></label><label>我的食记<textarea name="notes">${safe(shop.notes)}</textarea></label><label>推荐菜，用顿号分隔<input name="tags" value="${safe(shop.tags)}"></label><small>所有分店共享修改，仅本次体验有效。</small><button class="primary">保存修改</button></form>`)
+ case 'visit':return sheet('再次到访',`<p>${safe(shop.name)} · ${n}</p><form><label>到访日期<input name="day" type="date" required></label><label>这次的评价</label><div class="choices">${['必回访','不错','一般','踩雷'].map(r=>btn('rate:'+r,mark(r),shop.rating===r?'on':'')).join('')}</div><button class="primary">保存到访</button></form>`),$('input').value=$('input').max=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
+ case 'rate':$('.choices .on')?.classList.remove('on');el.classList.add('on');return
+ case 'close':return dlg.close()
+ }
+ dlg.close();render()
+ if(['style','count','multi'].includes(a))window.scrollTo(0,0)
+}
+dlg.onsubmit=e=>{
+ e.preventDefault()
+ const data=Object.fromEntries(new FormData(e.target))
+ if(data.day){shop.visits++;shop.last=data.day;shop.rating=$('.choices .on').textContent}
+ else if(data.name.trim())Object.assign(shop,data)
+ else return
+ dlg.close();render()
+}
+render()
+
+</script></html>
