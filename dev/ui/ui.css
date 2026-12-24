@@ -325,9 +325,13 @@ main.discover{position:relative;max-width:660px;height:100dvh;display:flex;flex-
 .where{font-size:14px;margin-top:12px;overflow-wrap:anywhere}
 .where small{display:block}
 .stripPhotos{display:flex;gap:8px;overflow:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin-bottom:12px}
-.stripPhotos button{padding:0;flex:0 0 53%;scroll-snap-align:start}
-.stripPhotos button:only-child{flex-basis:100%}
-.stripPhotos img{height:clamp(92px,14dvh,145px);width:100%;object-fit:cover;border-radius:13px}
+.stripPhotos button{padding:0;flex:none;max-width:100%;scroll-snap-align:start}
+.stripPhotos img{display:block;height:clamp(100px,16dvh,154px);width:auto;max-width:100%;object-fit:contain;border-radius:13px}
+.stripPhotos:has(>button:only-child){float:left;width:31%;margin:0 12px 10px 0;overflow:visible}
+.stripPhotos button:only-child{width:100%}
+.stripPhotos button:only-child img{width:100%;height:auto;max-height:clamp(108px,17dvh,158px)}
+.stripPhotos~.where{clear:both}
+.placeBody:has(.stripPhotos button:only-child) .entryName{flex-wrap:wrap;gap:2px 6px}
 .foodPin{padding:3px;background:#fffef6;box-shadow:0 3px 8px #231d103b;border-radius:15px}
 .foodPin :is(.sketch,.art){width:36px;height:36px;border-radius:12px;pointer-events:none}
 .foodPin i{position:absolute;right:-5px;top:-5px;background:white;min-width:18px;line-height:18px;border-radius:20px;text-align:center;color:#a53825;font-style:normal;font-weight:bold}
