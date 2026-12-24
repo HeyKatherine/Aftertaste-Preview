@@ -1,5 +1,5 @@
-import {loadTrial,createTrial,updateTrial,trialPhoto} from '../../js/data/trial.mjs';
-import {upgrade} from './upgrade.mjs';
+import {loadTrial,createTrial,updateTrial,trialPhoto,trialKeys} from '../../js/data/trial.mjs?v=6';
+import {upgrade} from './upgrade.mjs?v=6';
 import {createMap,guangzhou} from './map.mjs?v=34';
 import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs';
 import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
@@ -13,18 +13,39 @@ const main = $('main'), dialog = $('dialog');
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const storage='aftertaste.v2.collection.preview';
 const activeKey='aftertaste.v2.trial.active';
-let trial,unavailable=false;
-try{trial=await loadTrial();}
-catch{unavailable=true;}
-const inTrial=!!trial&&localStorage.getItem(activeKey)==='yes';
+let trial,unavailable=false,keys=[];
+const active=localStorage.getItem(activeKey);
+const trialKey=active==='yes'?'current':active;
+try{
+  keys=await trialKeys();
+  if(keys.includes(trialKey))trial=await loadTrial(trialKey);
+}catch{unavailable=true;}
+const inTrial=!!trial;
 let saved=localStorage.getItem(storage);
-function switchLibrary(enable){
-  localStorage.setItem(activeKey,enable?'yes':'no');
+function switchLibrary(key){
+  try{localStorage.setItem(activeKey,key==='current'?'yes':key||'no')}
+  catch{alert('无法切换收藏库，请检查浏览器存储权限。已写入的副本可在「切换收藏库」中找到。');return}
   location.reload();
 }
 async function install(result,photos){
-  await createTrial(result,photos,Constants.CUISINES);
-  switchLibrary(true);
+  const key=keys.length?'trial-'+Date.now()+'-'+Utils.uuid():'current';
+  await createTrial(result,photos,Constants.CUISINES,key);
+  switchLibrary(key);
+}
+const stamp=date=>new Date(date).toLocaleString('zh-CN',{hour12:false});
+async function libraries(){
+  sheet('切换收藏库','<p id="libraryList">正在读取本机副本…</p>');
+  const el=$('#libraryList');
+  try{
+    keys=await trialKeys();
+    const row=(name,n,action,current)=>button('<span class="grow">'+esc(name)+'<small>'+esc(n)+'</small></span>'+(current?'使用中':icon('next')),action,'choice light',current?'disabled':'');
+    let html=row('原体验收藏','与导入副本分开保存','librarySource',!inTrial);
+    for(let i=keys.length-1;i>=0;i--){
+      const {model:m}=await loadTrial(keys[i]);
+      html+=row('副本 '+(i+1)+' · '+stamp(m.createdAt),m.shops.length+' 家餐厅 · '+m.shops.reduce((n,r)=>n+r.addresses.length,0)+' 个地址','librarySource:'+i,keys[i]===trialKey);
+    }
+    if(el.isConnected)el.outerHTML='<p class="sub">切换会重新加载页面。各库独立保存，不合并、不覆盖。</p><div class="sources">'+html+'</div>';
+  }catch{el.textContent='无法读取本机副本，请刷新后重试。'}
 }
 const model=inTrial?trial.model:JSON.parse(saved||'null')||
   {shops:[],categories:Constants.CUISINES.slice(),rules:{},renames:{},auto:false};
@@ -35,7 +56,7 @@ async function persist(added=[],removed=[]){
   if(inTrial){
     document.body.inert=true;
     try{
-      await updateTrial(model,trial.revision,added,removed);
+      await updateTrial(model,trial.revision,added,removed,trialKey);
       trial.revision++;
       return true;
     }catch(err){
@@ -556,7 +577,7 @@ const photoUrls=new Map();
 function loadPhoto(img){
   const id=img.dataset.photo;
   if(!photoUrls.has(id)){
-    photoUrls.set(id,(inTrial?trialPhoto(id):readPhoto(id)).then(blob=>blob&&URL.createObjectURL(blob)).catch(()=>null));
+    photoUrls.set(id,(inTrial?trialPhoto(id,trialKey):readPhoto(id)).then(blob=>blob&&URL.createObjectURL(blob)).catch(()=>null));
   }
   photoUrls.get(id).then(url=>{
     if(!img.isConnected)return;
@@ -735,20 +756,23 @@ function mine() {
   const row=(name,key)=>button(name+icon('next',16),key,'between full');
   return `<div class="narrow"><header><h1>我的回味</h1><span class="badge must">${inTrial?'真实数据试用库':'回味 2.0 · 体验版'}</span></header>
     ${unavailable?'<p>无法读取试用库，请检查浏览器储存权限。当前为原体验收藏。</p>':''}
-    ${trial?'<div class="block"><b>'+ (inTrial?'正在使用备份副本':'正在使用原体验收藏')+'</b><p class="sub">两个收藏库独立保存在本机，修改不会同步至旧版。请保留完整备份。</p>'+
-      button(inTrial?'切回原体验收藏':'进入真实数据试用库','switchLibrary','light full')+'</div>':''}
+    <section class="libraryInfo">
+      <b>${inTrial?'副本 '+(keys.indexOf(trialKey)+1)+' · '+stamp(model.createdAt):'原体验收藏'}</b>
+      ${inTrial&&model.migration?'<p class="sub">导入时核对 · '+model.migration.before+' 条旧记录 → '+model.migration.restaurants+' 家餐厅 · '+model.migration.addresses+' 个地址 · '+model.migration.photos+' 张照片 · '+model.migration.visits+' 次到访 · '+model.migration.wishes+' 条心愿</p>':''}
+      <div class="row">${button('旧版备份迁移','backup','solid grow')}${keys.length?button('切换收藏库','switchLibrary','light grow'):''}</div>
+    </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
     <h3>使用偏好</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>餐厅整理</h3><div class="block">${row('待补地址 · '+shops.filter(pending).length,'pending')}
     ${row('已移出想去 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('历史心愿','history')}</div>
-    <h3>本机数据</h3><div class="block">${row('旧版备份迁移预览','backup')}</div>
+
     <p class="sub">体验收藏只保存在当前浏览器，与线上版分开。地图可手动选点，精确参考位置仅本次使用。</p>
     ${button('查看收藏','tab:1','accent full')}</div>`;
 }
 function render() {
   liveMap?.destroy();liveMap=null;
   main.innerHTML=[find,library,mine][state.tab]();
-  if(inTrial&&state.tab===1)main.insertAdjacentHTML('afterbegin','<small class="trialMark">试用副本 · 仅保存在本机</small>');
+  if(inTrial&&state.tab===1)main.insertAdjacentHTML('afterbegin','<small class="trialMark">试用副本 '+(keys.indexOf(trialKey)+1)+' · 仅保存在本机</small>');
   if(state.tab===1) results();else fillPhotos(main);
   main.classList.toggle('library',state.tab===1);
   main.classList.toggle('profilePage',state.tab===2);
@@ -966,8 +990,8 @@ const actions={
     return '<div class="block"><p>'+esc(w.content)+'</p><small>'+(w.status==='done'?'已完成':'已归档')+'</small>'+
       (r?button(esc(r.name+(address&&address.name!==r.name?' · '+address.name:'')),'detail:'+r.id+(address?':'+r.addresses.indexOf(address):''),'light full'):'')+'</div>';
   }).join('')||'暂无历史心愿'),
-  switchLibrary:()=>switchLibrary(!inTrial),
-  backup:()=>upgrade({dialog,sheet,esc,install:trial||unavailable?null:install}),
+  switchLibrary:libraries,librarySource:i=>switchLibrary(keys[i]),
+  backup:()=>upgrade({dialog,sheet,esc,install:unavailable?null:install,copies:keys.length}),
   preferences,
   configure:async()=>{
     model.auto=$('#auto').checked;if(!await persist())return;

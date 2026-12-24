@@ -14,7 +14,7 @@ export function trialModel(result,photos,categories){
   return {shops,auto:false,rules:{},renames:{},removed:[],
     categories:[...new Set([...categories,...shops.map(r=>r.cuisine).filter(Boolean)])],
     wishes:wishes.map(w=>({...w,linkedRestaurantId:ids.get(w.linkedRestaurantId)??null})),
-    createdAt:new Date().toISOString()};
+    migration:{...counts,visits:result.visits},createdAt:new Date().toISOString()};
 }
 
 let opening;
@@ -41,32 +41,49 @@ async function transaction(names,mode,run){
     try{request=run(tx,fail);}catch(err){fail(err);}
   });
 }
-export const loadTrial=()=>transaction('library','readonly',tx=>tx.objectStore('library').get('current'));
-export const trialPhoto=id=>transaction('images','readonly',tx=>tx.objectStore('images').get(id));
+// The first trial predates multi-library support. Its keys must stay readable.
+export const loadTrial=(key='current')=>transaction('library','readonly',tx=>tx.objectStore('library').get(key));
+export const trialKeys=()=>transaction('library','readonly',tx=>tx.objectStore('library').getAllKeys());
+const imageKey=(key,id)=>key==='current'?id:[key,id];
+export const trialPhoto=(id,key='current')=>transaction('images','readonly',tx=>tx.objectStore('images').get(imageKey(key,id)));
 
-export async function createTrial(result,photos,categories){
+export async function createTrial(result,photos,categories,key='current'){
   const model=trialModel(result,photos,categories);
   await transaction(['library','images'],'readwrite',(tx,fail)=>{
-    // add (not put) prevents another tab or a repeat import replacing a trial.
-    tx.objectStore('library').add({model,revision:1},'current');
+    const library=tx.objectStore('library');
+    library.add({model,revision:1},key);
     const images=tx.objectStore('images');
-    for(const [id,blob] of photos)images.add(blob,id);
-    const count=images.count();
-    count.onsuccess=()=>{if(count.result!==photos.size)fail(Error('照片数量不符'));};
+    for(const [id,blob] of photos){
+      const storageKey=imageKey(key,id);
+      images.add(blob,storageKey);
+      const read=images.get(storageKey);
+      read.onsuccess=()=>{
+        if(!(read.result instanceof Blob)||read.result.size!==blob.size)fail(Error('照片写入核对失败'));
+      };
+    }
+    const read=library.get(key);
+    read.onsuccess=()=>{
+      const saved=read.result?.model;
+      if(!saved||saved.shops.length!==model.shops.length||
+        saved.wishes.length!==model.wishes.length||
+        saved.shops.some((r,i)=>r.addresses.length!==model.shops[i].addresses.length||
+          r.photos.length!==model.shops[i].photos.length||r.visitCount!==model.shops[i].visitCount))
+        fail(Error('餐厅、地址或记录数量不符'));
+    };
   });
 }
 
-export function updateTrial(model,revision,added=[],removed=[]){
+export function updateTrial(model,revision,added=[],removed=[],key='current'){
   return transaction(['library','images'],'readwrite',(tx,fail)=>{
     const store=tx.objectStore('library');
-    const read=store.get('current');
+    const read=store.get(key);
     read.onsuccess=()=>{
       if(read.result?.revision!==revision)return fail(Error('另一页面已更新试用库'));
       try{
         const images=tx.objectStore('images');
-        for(const [id,blob] of added)images.add(blob,id);
-        for(const id of removed)images.delete(id);
-        store.put({model,revision:revision+1},'current');
+        for(const [id,blob] of added)images.add(blob,imageKey(key,id));
+        for(const id of removed)images.delete(imageKey(key,id));
+        store.put({model,revision:revision+1},key);
       }catch(err){fail(err);}
     };
   });

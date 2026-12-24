@@ -417,3 +417,51 @@ dialog.drawing[open]{max-height:100dvh}
 .darkUI .ticket .stub button{background:#22221b}
 .darkUI .drawing .sheet-head{background:transparent}
 .darkUI .filterPanel .chips .on,.darkUI .chips .on{color:#24231d;background:var(--sun)}
+
+/* Backup review and narrow phone layouts */
+.libraryInfo{border-radius:18px;background:var(--peach);padding:15px;margin:14px 0}
+.libraryInfo p{margin-top:6px;line-height:1.65}
+.libraryInfo .row{margin-top:12px;flex-wrap:wrap}
+.libraryInfo button{font-size:14px;min-width:110px;padding:9px 6px}
+.sources small{display:block;margin-top:5px}
+.sources button:disabled{opacity:1;background:var(--peach)}
+.upgrade{min-width:0;padding-bottom:var(--safe)}
+.upgrade h3{font-size:19px}
+.upgrade input[type=file]{padding:10px 7px;font-size:14px}
+.upgrade input[type=file]::file-selector-button{background:var(--sun);color:#24231d;border:none;border-radius:12px;padding:10px}
+.upgrade [role=status]{color:var(--coral)}
+.upgrade section>p{color:var(--sub)}
+.upgrade details>label:has(input:checked){background:var(--peach);border-radius:9px;padding-inline:6px}
+.upgrade label,.upgrade summary{min-height:42px}
+.trialMark{display:block;overflow-wrap:anywhere}
+.dialog,.content,.where,.badge,.sheet-head h2,.choice,.block,.profilePage,.upgrade section{min-width:0;overflow-wrap:anywhere}
+.content .badge{white-space:normal;max-width:100%}
+dialog .content{padding-bottom:calc(20px + var(--safe))}
+dialog:not(.drawing,.record,.editing){max-height:calc(100dvh - env(safe-area-inset-top) - 10px)}
+dialog:not([open]){display:none}
+@media(max-width:370px){
+ .profilePage header{flex-wrap:wrap}
+ .profilePage h1{font-size:25px}
+ .profilePage .block{padding-inline:10px}
+ .editing .content,.record .content{padding-inline:14px}
+ .upgrade section{padding:12px}
+ .library .chips{gap:4px;flex-wrap:wrap}
+ .record .content .row.between{flex-wrap:wrap}
+ .trialMark{font-size:12px}
+ .collecting .row:has(#district){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .collecting .row:has(#district) label:first-child{grid-column:1/-1}
+}
+@media(orientation:landscape) and (max-height:540px){
+ main.discover{height:auto;min-height:100dvh;padding-bottom:calc(118px + var(--safe))}
+ .discover #geo{min-height:240px}
+ #nearby[data-mode=half]{height:285px}
+ #nearby[data-mode=full],#nearby[data-mode=expanded]{max-height:none}
+ .discover:has([data-mode=full]) #geo{min-height:0}
+ .stripPhotos img{height:120px}
+}
+@media(orientation:landscape) and (max-height:540px){
+ .discover:has([data-mode=full]) #nearby{min-height:340px}
+ .record .gallery img{height:140px}
+ .sheet-head{padding-block:4px}
+ dialog footer{padding-block:6px calc(6px + var(--safe))}
+}

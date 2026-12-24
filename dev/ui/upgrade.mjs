@@ -1,14 +1,15 @@
 import {analyse,checkPhotos,review} from '../../js/data/review.mjs';
 
-export function upgrade({dialog,sheet,esc,install}){
+export function upgrade({dialog,sheet,esc,install,copies=0}){
   sheet('旧版备份迁移预览','<div class="upgrade"></div>');
+  dialog.classList.add('editing');
   const root=dialog.querySelector('.upgrade');
   const $=s=>root.querySelector(s);
   const all=s=>[...root.querySelectorAll(s)];
   const action=(key,name,style='solid')=>'<button type="button" class="'+style+' full" data-step="'+key+'">'+name+'</button>';
   const box=(title,body)=>'<section><b>'+title+'</b>'+body+'</section>';
   const line=text=>'<p>'+esc(text)+'</p>';
-  const hint='<p class="sub">仅本机预览，不上传、不写入。关闭后清除本次选择。</p>';
+  const hint='<p class="sub">仅在本机读取，确认前不会写入。关闭预览后清除本次选择。</p>';
   const show=html=>{root.innerHTML=html;dialog.scrollTop=0;};
   const photos=new Map();
   let source,info,result,bad,selected,dishes,choices=new Map();
@@ -18,6 +19,7 @@ export function upgrade({dialog,sheet,esc,install}){
     source=info=result=null;
     photos.clear();choices.clear();
     show('<h3>1 / 3　读取旧版备份</h3>'+hint+
+      (copies?box('已有 '+copies+' 份试用副本',line('再次确认导入会另建副本，占用额外的本机空间。之前的修改不会合并或覆盖。')):'')+
       box('在旧版「设置」导出完整备份',line('选择含照片的 JSON 文件。文字备份也可预览，但无法核对照片。')+
       '<input aria-label="选择旧版备份" type="file" accept=".json,application/json">')+
       '<p role="status"></p>');
@@ -110,7 +112,7 @@ export function upgrade({dialog,sheet,esc,install}){
       line(issues.length?'分店原评价保留在备注里，人均按地址保留。可以暂不指定统一评价或分类。':'没有需要调整的评价或分类。')+
       issues.join('')+action('report','查看迁移预览')+action('groups','返回调整合并','light'));
   }
-  function report(){
+  function rememberChoices(){
     for(const el of all('[data-index]')){
       const r=result.restaurants[el.dataset.index];
       const patch={};
@@ -118,6 +120,9 @@ export function upgrade({dialog,sheet,esc,install}){
       choices.set(signature(r),patch);
       Object.assign(r,patch);
     }
+  }
+  function report(){
+    rememberChoices();
     const c=result.counts;
     const {missing,textOnly}=info.report;
     show('<h3>迁移预览 · 未写入</h3>'+
@@ -126,9 +131,9 @@ export function upgrade({dialog,sheet,esc,install}){
         line(c.unlocated+' 个地址待定位 · '+c.wishes+' 条心愿归档 · '+dishes.size+' 条转菜品')+
         line(textOnly?'文字备份，未核验图片':(c.photos-bad.length)+' 张照片通过解码 · '+(bad.length+missing.length)+' 张缺失或异常'))+
       warnings()+(install&&!textOnly&&!missing.length&&!bad.length&&c.restaurants?
-        box('试用这份备份',line('确认后在本机保存独立副本。编辑不会同步到旧版。「我的」可切回原体验收藏。')+
-          action('install','创建试用库并进入新版')+'<p role="status"></p>'):
-        line(install?'试用需要至少一家餐厅和照片齐全的完整备份。':'已有试用库，可在「我的」切换。本次仅预览。'))+
+        box('试用这份备份',line('确认后另存独立副本，可在「我的回味 → 切换收藏库」返回之前的收藏。请保留旧版完整备份。')+
+          action('install','创建独立副本并进入新版')+'<p role="status"></p>'):
+        line(install?'试用需要至少一家餐厅和照片齐全的完整备份。':'浏览器存储不可用，本次仅预览。'))+
       action('confirm','调整评价和分类','light')+action('groups','调整合并和心愿','light')+
       '<h3>核对餐厅明细</h3><input type="search" placeholder="搜索餐厅、分店或菜品" aria-label="搜索迁移结果"><div id="reviewRows"></div>'+
       '<details><summary>心愿归档 · '+c.wishes+'</summary>'+result.wishes.map(w=>line((w.content||'未命名')+' · '+(info.byId.get(w.linkedAddressId)?.name||'未关联'))).join('')+'</details>'+
@@ -147,6 +152,7 @@ export function upgrade({dialog,sheet,esc,install}){
   root.onclick=async e=>{
     const key=e.target.closest('[data-step]')?.dataset.step;
     if(!key)return;
+    if(key==='groups')rememberChoices();
     if(key==='install'){
       if(!install||!window.confirm('在当前浏览器创建独立试用库？请保留原备份。现有收藏不会被覆盖。'))return;
       const status=$('[role=status]');
@@ -158,7 +164,7 @@ export function upgrade({dialog,sheet,esc,install}){
       dialog.addEventListener('click',lock,true);
       try{await install(result,photos);}
       catch(err){
-        status.textContent=err.name==='ConstraintError'?'已有试用库，请刷新后切换。':
+        status.textContent=err.name==='ConstraintError'?'另一页面刚刚创建了副本，请刷新后再试。':
           err.name==='QuotaExceededError'?'设备空间不足，请清理空间后重试。':'创建失败 · '+err.message;
       }finally{
         dialog.removeEventListener('cancel',lock);
