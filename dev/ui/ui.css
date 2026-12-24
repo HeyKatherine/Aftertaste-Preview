@@ -258,3 +258,93 @@ dialog.record,dialog.editing{height:100dvh;max-height:100dvh;border-radius:0;mar
  :root:not([data-theme=light]){--paper:#21211c;--card:#2c2c26;--ink:#fffbee;--sub:#ccc9bc;--line:#ffffff2b;--coral:#e1cdff;--soft:#383830;--peach:#363329}
 }
 :root[data-theme=dark]{--paper:#21211c;--card:#2c2c26;--ink:#fffbee;--sub:#ccc9bc;--line:#ffffff2b;--coral:#e1cdff;--soft:#383830;--peach:#363329}
+
+/* Collection and branch forms */
+.collecting [hidden]{display:none!important}
+.collecting .shareBox,.collecting #personal{padding:12px 14px;border-radius:18px;background:var(--peach);margin:10px 0}
+.collecting .shareBox textarea{margin:0}
+.collecting .shareBox button{padding-block:2px;min-height:34px}
+.collecting .row label{flex:1;min-width:0}
+.collecting .city{width:36%}
+.collecting #pointState{margin-block:8px}
+.collecting #inlineMap{height:260px}
+.collecting #bottomError,.collecting #problem{color:var(--coral)}
+.launch{background:var(--sun);color:#24231e}
+.launch .sheet-head{background:none}
+.launch .foodHero{display:flex;justify-content:center;padding:28px 0 45px}
+.foodHero .sketch{width:25%;transform:rotate(-8deg);border:4px solid #fffef5;box-shadow:0 5px 12px #31210b25}
+.foodHero .sketch:nth-child(2){transform:translateY(-10px);z-index:1}
+.foodHero .sketch:last-child{transform:rotate(9deg)}
+.launch .folder{background:#c7d891;border-radius:20px;padding:14px;box-shadow:0 -8px #c3d8fa,0 -16px #ffbcd5}
+.folder button{background:#fff9;margin-block:6px;min-height:53px}
+
+/* Keep the actual Leaflet viewport above the sheet at every stop. */
+body:has(.discover){background:var(--paper)}
+main.discover{position:relative;max-width:660px;height:100dvh;display:flex;flex-direction:column;overflow:hidden;
+ padding:calc(12px + env(safe-area-inset-top)) 16px calc(112px + var(--safe));
+ background:linear-gradient(#ffe27c 0%,#ffe27c 24%,#fff7d9 65%);color:#24231d;--paper:#fff7d9;--ink:#24231d;--sub:#656354;--soft:#fff9;--line:#29271722;--card:#fffdf5;--peach:#f2eac9;--coral:#614b87}
+.discover .brand{margin:0}
+.discover .profile{background:#ffffff88}
+.mapTools{gap:7px;padding:8px 0 12px}
+.mapTools button{font-size:13px;min-height:36px;padding:6px 12px;background:#fffb}
+.mapTools button:last-child{background:#201f19;color:white}
+.mapTools .ref{margin-right:auto}
+.mapTools button:not(.ref){flex:none}
+.discover #geo{flex:1 1 auto;min-height:0;height:auto;position:relative;border:0}
+.discover .leaflet-control-zoom a{font-size:17px;width:27px;height:27px;line-height:27px}
+.discover .leaflet-control-attribution{font-size:9px}
+.discover:has([data-mode=full],[data-mode=expanded],[data-mode=preview]) :is(h1,.brand){display:none}
+.discover:has([data-mode=full]) #geo{visibility:hidden;position:absolute;width:calc(100% - 32px);height:32dvh;pointer-events:none}
+.discover:has([data-mode=full]) #nearby{flex:1;min-height:0}
+.discover+nav:before{background:linear-gradient(transparent,#fff7d9 30%)}
+#nearby{display:flex;flex-direction:column;flex:none;min-height:0;padding:0 4px;max-height:calc(100% - 130px)}
+#nearby[data-mode=half]{height:clamp(204px,36dvh,395px)}
+#nearby[data-mode=full]{max-height:none}
+#nearby[data-mode=low]{height:77px;overflow:hidden}
+#nearby[data-mode=low]:not([style*="height"]) :is(.chips,.scrollList){display:none}
+#nearby .grip{height:29px;min-height:29px;flex:none;padding:0;cursor:ns-resize;touch-action:none;user-select:none}
+.grip span{width:42px;height:5px;border-radius:9px;background:#a0906d99}
+.nearbyHead{height:44px;flex:none}
+.pickFrom{background:var(--lilac);color:#28223b;font-size:14px;min-height:36px}
+#nearby .chips{margin:6px 0;flex:none}
+#nearby .chips button{padding:6px 12px;min-height:35px;font-size:13px}
+.scrollList,.placeBody{overflow-y:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:none}
+#nearby .spotHead button{font-size:13px;padding:4px 0;min-height:32px}
+.spotFoot{border-top:1px dashed var(--line);padding-top:6px;flex:none}
+.spotFoot button,.spotFoot a{font-size:14px;min-height:36px}
+.spotFoot .solid{background:#22221b;color:white;border-radius:30px}
+#nearby .peek{grid-template-columns:50px minmax(0,1fr) 36px;border:none}
+.placeBody{padding:6px 0}
+.placeBody .entryName strong{font-size:20px;line-height:1.25}
+.placeBody p{font-size:14px;margin-block:8px;overflow-wrap:anywhere;white-space:pre-wrap}
+.where{font-size:14px;margin-top:12px;overflow-wrap:anywhere}
+.where small{display:block}
+.stripPhotos{display:flex;gap:8px;overflow:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin-bottom:12px}
+.stripPhotos button{padding:0;flex:0 0 53%;scroll-snap-align:start}
+.stripPhotos button:only-child{flex-basis:100%}
+.stripPhotos img{height:clamp(92px,14dvh,145px);width:100%;object-fit:cover;border-radius:13px}
+.foodPin{padding:3px;background:#fffef6;box-shadow:0 3px 8px #231d103b;border-radius:15px}
+.foodPin :is(.sketch,.art){width:36px;height:36px;border-radius:12px;pointer-events:none}
+.foodPin i{position:absolute;right:-5px;top:-5px;background:white;min-width:18px;line-height:18px;border-radius:20px;text-align:center;color:#a53825;font-style:normal;font-weight:bold}
+.foodPin.chosen{outline:3px solid #ffcf49;background:#20201b;box-shadow:0 4px 10px #15110859}
+.foodPin.chosen :is(.art,.sketch){outline:1px solid #201f19}
+@media(max-height:740px){
+ main.discover{padding-top:calc(5px + env(safe-area-inset-top));padding-bottom:calc(104px + var(--safe))}
+ .discover h1{font-size:23px}
+ .discover .brand{height:32px}
+ .mapTools{padding:6px 0}
+ #nearby[data-mode=half]{height:clamp(176px,32dvh,230px)}
+}
+@media(max-width:365px){.mapTools button{padding-inline:8px;font-size:12px}#nearby .chips button{padding-inline:9px}}
+
+#nearby[data-mode=full][style*="height"]{flex:none}
+.discover:has([data-mode=full][style*="height"]) #geo{position:relative;visibility:visible;width:100%;height:auto}
+#nearby[data-mode=low] .scrollList{min-height:0}
+.discover .mapTools .ref{min-width:0}
+#nearby .entryName .cut{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#nearby .spotFoot a{display:flex;align-items:center}
+#nearby .spotFoot{gap:6px}
+#nearby .spotFoot .solid{white-space:nowrap}
+.collecting .content input,.collecting .content textarea{font-size:16px}
+.collecting .content .shareBox{margin-top:4px}
+@media(max-height:580px){main.discover{height:auto;min-height:100dvh}.discover #geo{min-height:175px}#nearby[data-mode=full]{min-height:64dvh}}

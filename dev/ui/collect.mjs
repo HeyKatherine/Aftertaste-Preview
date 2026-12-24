@@ -1,4 +1,4 @@
-import {norm,parseShare,categoryFor,inferCity} from '../../js/services/dianping.mjs';
+import {dpURL,norm,parseShare,categoryFor,inferCity} from '../../js/services/dianping.mjs';
 import {fromShare,sameAddress,combine,candidate,exactMatch} from '../../js/services/branches.mjs';
 import {configured,search} from '../../js/services/places.mjs';
 
@@ -11,9 +11,10 @@ export function collect(ctx,target,editing,raw=''){
   const mapReady=configured();
   const footer=button('存入想去','submit','solid');
   sheet(editing?'编辑门店':target?'添加分店 · '+esc(target.name):'收藏餐厅',`
-    <textarea rows="2" id="share" placeholder="长按粘贴整段大众点评分享，或直接填店名"></textarea>
+    ${target?'<p class="sub">门店独立保存地址、定位和链接，共享餐厅评价与照片。</p>':''}
+    <div class="shareBox" ${ctx.manual?'hidden':''}><textarea rows="2" id="share" placeholder="长按粘贴整段大众点评分享，或直接填店名"></textarea>
     <div class="row between">${button('粘贴分享','paste','accent')}${target?'':button('试试示例','example','sub')}</div>
-    <div id="links"></div><div id="lookupState" aria-live="polite"></div><div id="problem" role="status"></div>
+    </div><div id="links"></div><label>点评链接（可选）<input id="storeURL" type="url" placeholder="可直接粘贴整段分享"></label><div id="lookupState" aria-live="polite"></div><div id="problem" role="status"></div>
     ${input('name','餐厅名称',target?'readonly':'placeholder="只填店名也可以"')}
     <div id="splitHint"></div><div id="dupes"></div>
     <div class="row">${input('branch','分店名称','placeholder="可选"')}<div class="city">${input('city','城市','placeholder="如 广州"')}</div></div>
@@ -22,13 +23,28 @@ export function collect(ctx,target,editing,raw=''){
     <div class="row">${input('subcategory','点评分类')}<label class="grow">我的分类<select id="category"><option value="">待分类</option>
       ${model.categories.map(c=>'<option>'+esc(c)+'</option>').join('')}</select></label></div>
     <label id="rememberLine" hidden><input type="checkbox" id="remember" checked> 下次遇到这个细分类时沿用我的选择</label>
-    <h3>定位和其他分店</h3>
+    <div id="personal" ${target?'hidden':''}>
+     ${input('newDishes','推荐菜','placeholder="可选，多个用顿号分隔"')}
+     <label>收藏理由<textarea id="newNote" rows="2" placeholder="为什么想吃这家？"></textarea></label>
+    </div>
+    <h3>门店位置</h3>
+    <div id="pointState" class="sub"></div>
+    <div id="inlineMap" class="map cross" hidden></div>
+    <div class="row">${button('地图选点','manualPoint','light grow')}${button('清除选点','clearPoint','sub','hidden')}</div>
     ${mapReady?'<p class="sub">按城市查询高德。自动匹配结果可取消，其他分店勾选后才保存。</p>'+button('搜索同城门店','lookup','light full'):
       '<p class="sub">未配置高德。可直接保存文字地址，或粘贴其他门店的点评分享。自动搜索请到「我的 → 地图和剪贴板」设置。</p>'}
     <div id="candidates"></div><div id="bottomError" role="alert"></div>`,footer);
+  $('dialog').classList.add('editing','collecting');
   const panel=$('#share');
+  let point=null,readPoint;
+  function resetPoint(){
+    point=null;$('#inlineMap').hidden=true;$('#pointState').textContent='';
+    $('[data-act="clearPoint"]').hidden=true;
+    $('[data-act="manualPoint"]').textContent='地图选点';
+  }
   let generation=0,timer,options=[],chosen=new Set(),current=-1,more=false,page=0,busy=false;
   let link=editing?.url||'',selected=target?.id,locked=false;
+  $('#storeURL').value=link;
   const live=()=>panel.isConnected && $('dialog').open;
   const message=text=>{$('#problem').textContent=text;$('#bottomError').textContent=text;};
   const fields=()=>Object.fromEntries(['name','branch','city','street','district','price','stars','subcategory'].map(k=>[k,val(k)]));
@@ -36,8 +52,8 @@ export function collect(ctx,target,editing,raw=''){
   const targetRow=()=>shops.find(r=>r.id===selected);
   function invalidate(){
     generation++;clearTimeout(timer);options=[];chosen.clear();current=-1;more=false;page=0;busy=false;
-    $('#candidates').replaceChildren();
-    $('#lookupState').innerHTML=mapReady?'':button('高德未配置 · 可先存文字地址','jump','sub');
+    resetPoint();$('#candidates').replaceChildren();
+    $('#lookupState').textContent='';
   }
   function update(){
     const address=entry();
@@ -48,6 +64,8 @@ export function collect(ctx,target,editing,raw=''){
       else if(!locked||!candidates.some(r=>r.id===selected)&&selected!==null)selected=candidates[0]?.id;
     }
     const existing=targetRow();
+    $('#personal').hidden=!!existing;$('#category').disabled=!!existing;
+    if(existing)$('#category').value=existing.cuisine||'';
     const duplicate=existing?.addresses.find(a=>sameAddress(a,address));
     const warn=existing?.myRating==='踩雷'?' · 曾经踩雷':'';
     const conflict=match&&target&&match.id!==target.id;
@@ -55,7 +73,7 @@ export function collect(ctx,target,editing,raw=''){
     const different=incoming&&norm(incoming)!==norm(target.name);
     const info=conflict?'此链接已属于「'+match.name+'」，请核对。':
       duplicate&&!editing?'已有门店 · 将查看或补全缺失资料'+warn:
-      existing?'追加到「'+existing.name+'」'+warn+'，保留原评价。':'';
+      editing?'编辑「'+existing.name+'」的门店，保留品牌评价。':existing?'追加到「'+existing.name+'」'+warn+'，保留原评价。':'';
     $('#dupes').innerHTML=(info?'<p class="accent">'+esc(info)+'</p>':'')+
       (!target&&!match&&candidates.length?'<label>同名餐厅<select id="owner">'+candidates.map(r=>`<option value="${r.id}" ${r.id===selected?'selected':''}>${esc(r.name)} · ${esc(r.addresses[0]?.name||'无分店')}</option>`).join('')+
         '<option value="" '+(selected===null?'selected':'')+'>另存一家同名餐厅</option></select></label>':'');
@@ -64,7 +82,7 @@ export function collect(ctx,target,editing,raw=''){
     if(different)message('店名不一致，请从餐厅页单独收藏，或清空分享后手填地址。');
     btn.textContent=editing?'保存修改':duplicate&&!chosen.size?'查看并补全已有门店':existing?'追加到餐厅':'存入想去';
     if(chosen.size)btn.textContent+=' · 另选 '+chosen.size+' 家';
-    $('#rememberLine').hidden=!val('subcategory')||!val('category')||categoryFor(val('subcategory'),model.rules)===val('category');
+    $('#rememberLine').hidden=!!existing||!val('subcategory')||!val('category')||categoryFor(val('subcategory'),model.rules)===val('category');
   }
   function setCategory(){
     const value=categoryFor(val('subcategory'),model.rules);
@@ -84,7 +102,7 @@ export function collect(ctx,target,editing,raw=''){
       $('#name').value=target.name;
 
     }
-    link=data.url;
+    link=data.url;$('#storeURL').value=link;
     setCity();
     $('#splitHint').innerHTML=data.branch&&!target?
       '<small>分店名只用于区分地址，默认只存这一家。</small>'+button('保留完整店名','whole','accent'):'';
@@ -118,12 +136,12 @@ export function collect(ctx,target,editing,raw=''){
     update();
   }
   async function lookup(next=false){
-    if(!live()||busy)return;
+    if(!live()||busy||!$('#inlineMap').hidden)return;
     clearTimeout(timer);
     const f=fields();
     f.city=Utils.shortCityName(f.city);
     if(!f.name||!f.city)return message('搜索前请填写店名和城市。');
-    if(!next)invalidate();
+    if(!next){const pinned=point;invalidate();if(pinned){point=pinned;$('#pointState').textContent='已保留手动选点';$('[data-act="clearPoint"]').hidden=false;}}
     const run=generation;
     busy=true;message('');
     $('#lookupState').textContent='高德搜索中，可先保存文字地址…';
@@ -144,7 +162,7 @@ export function collect(ctx,target,editing,raw=''){
         if(a&&!options.some(b=>sameAddress(a,b)))options.push(a);
       }
       const hits=options.filter(a=>exactMatch(entry(),a));
-      if(!next&&hits.length===1&&!targetRow()?.addresses.some(b=>b!==editing&&b.location&&sameAddress(b,hits[0])))current=options.indexOf(hits[0]);
+      if(!point&&!next&&hits.length===1&&!targetRow()?.addresses.some(b=>b!==editing&&b.location&&sameAddress(b,hits[0])))current=options.indexOf(hits[0]);
       list();
       if(brand.status==='rejected')message('同城搜索失败，可重试。');
     }catch(error){
@@ -155,21 +173,24 @@ export function collect(ctx,target,editing,raw=''){
   }
   function submit(){
     const f=fields();
+    if(!$('#inlineMap').hidden)return message('请确认地图选点或清除选点。');
+    if(val('storeURL')&&!dpURL(link))return message('请检查大众点评链接或留空。');
     if(!f.name)return message('请填写餐厅名称。');
     if(!$('#price').validity.valid)return message('请检查人均价格。');
     const old=targetRow();
     const r=old?structuredClone(old):{
       id:Math.max(100,...shops.map(r=>r.id),...(model.removed||[]).map(r=>r.id))+1,name:f.name,status:'wishlist',myRating:'',
       cuisine:val('category'),subcategory:f.subcategory,pricePerPerson:Number(f.price)||null,
-      notes:'',addresses:[],addedAt:Utils.todayISO(),tags:[],scene:[],links:[],photos:[],dishes:[],visitCount:0,lastVisitAt:null,
+      notes:val('newNote'),addresses:[],addedAt:Utils.todayISO(),tags:[],scene:[],links:[],photos:[],dishes:val('newDishes').split(/[,，、]/).map(x=>x.trim()).filter(Boolean),visitCount:0,lastVisitAt:null,
     };
     const a=entry(),poi=options[current];
     a.city=Utils.shortCityName(a.city);
-    if(editing&&!a.name&&!a.street&&!a.url&&!poi)return message('请保留地址或分店名称。');
+    if(editing&&!a.name&&!a.street&&!a.url&&!poi&&!point)return message('请保留地址或分店名称。');
     if(poi){
       a.name ||= poi.name;a.street ||= poi.street;a.district ||= poi.district;
       a.amapId=poi.amapId;a.location=poi.location;
     }
+    if(point){a.location=point;a.amapId=null;}
     let index;
     if(editing){
       if(a.dianpingId&&editing.dianpingId&&a.dianpingId!==editing.dianpingId)return message('识别为另一分店，请用「添加地址」追加。');
@@ -177,14 +198,14 @@ export function collect(ctx,target,editing,raw=''){
       if(r.addresses.some((x,i)=>i!==index&&sameAddress(x,a)))return message('该门店已存在，请返回原地址编辑。');
       const moved=['street','city','name'].some(k=>a[k]!==editing[k]);
       r.addresses[index]={...editing,...(moved?{location:null,amapId:null}:{}),...a};
-      if(val('category'))r.cuisine=val('category');
-    }else if(a.name||a.street||link||poi){
+
+    }else if(a.name||a.street||link||poi||point){
       index=combine(r.addresses,a);
     }
     for(const i of chosen)combine(r.addresses,options[i]);
     if(old&&index==null&&!chosen.size&&!target){invalidate();return commit(old);}
     if(old&&index==null&&!chosen.size)return message('请选择分店、填写地址或粘贴分店链接。');
-    r.cuisine ||= val('category');r.subcategory ||= f.subcategory;r.pricePerPerson ||= a.pricePerPerson;
+    r.subcategory ||= f.subcategory;r.pricePerPerson ||= a.pricePerPerson;
     if(!$('#rememberLine').hidden&&$('#remember').checked)model.rules={...model.rules,[f.subcategory]:val('category')};
     invalidate();
     commit(r,index);
@@ -193,10 +214,15 @@ export function collect(ctx,target,editing,raw=''){
   $('dialog').oninput=e=>{
     if(!live()||e.target===panel||e.target.matches('[data-select]'))return;
     message('');
-    if(e.target.id==='link'){link=e.target.value;setCity();}
+    if(e.target.id==='link'){link=e.target.value;$('#storeURL').value=link;setCity();}
+    if(e.target.id==='storeURL'){
+      const text=val('storeURL'),url=parseShare(text).url;
+      link=url||'';
+      if(url){$('#storeURL').value=url;if(!val('city'))setCity()}
+    }
     if(e.target.id==='owner'){selected=e.target.value?Number(e.target.value):null;locked=true;}
     if(e.target.id==='subcategory')setCategory();
-    if(['name','branch','street','city','owner','link'].includes(e.target.id))invalidate();
+    if(['name','branch','street','city','owner','link','storeURL'].includes(e.target.id))invalidate();
     update();
   };
   $('#candidates').onchange=e=>{
@@ -205,6 +231,26 @@ export function collect(ctx,target,editing,raw=''){
     update();
   };
   const commands={
+    manualPoint(){
+      const el=$('#inlineMap'),btn=$('[data-act="manualPoint"]');
+      if(el.hidden){
+        clearTimeout(timer);generation++;busy=false;$('#lookupState').textContent='';
+        if(!options.length)$('#candidates').textContent='';
+        el.hidden=false;
+        readPoint=ctx.mountPoint(el,point||options[current]?.location||editing?.location);
+        $('#pointState').textContent='拖动或轻点地图，将十字对准门店。';
+        btn.textContent='确认选点';$('[data-act="clearPoint"]').hidden=false;
+        el.scrollIntoView({block:'center'});
+      }else{
+        const {lat,lng}=readPoint();
+        point={lat,lng};current=-1;el.hidden=true;
+        btn.textContent='重新选点';message('');
+        $('#pointState').textContent='已选点 · '+lat.toFixed(5)+', '+lng.toFixed(5);
+        if(options.length)list();
+      }
+    },
+    clearPoint(){resetPoint();message('')},
+
     whole(){
       invalidate();
       const data=parseShare(panel.value);
@@ -234,7 +280,7 @@ export function collect(ctx,target,editing,raw=''){
       }catch{if(live()){message('请长按输入框粘贴，或使用 ⌘V。');panel.focus();}}
     },
     submit,lookup:()=>lookup(),more:()=>lookup(true),
-    main(i){current=current===i?-1:i;chosen.delete(i);list();},
+    main(i){resetPoint();current=current===i?-1:i;chosen.delete(i);list();},
     all(){
       options.forEach((a,i)=>{
         if(!a.uncertain&&i!==current&&!sameAddress(a,entry())&&!targetRow()?.addresses.some(b=>sameAddress(a,b)))chosen.add(i);
@@ -253,7 +299,7 @@ export function collect(ctx,target,editing,raw=''){
       $('#stars').value=editing.dianpingRating||'';$('#subcategory').value=editing.subcategory||'';
     }
     update();
-    if(mapReady&&val('city'))timer=setTimeout(()=>lookup(),300);
+    if(mapReady&&!editing&&val('city'))timer=setTimeout(()=>lookup(),300);
   }
   if(raw){panel.value=raw;parse();}
   return commands;

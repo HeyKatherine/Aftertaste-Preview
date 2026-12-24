@@ -48,14 +48,14 @@ export function createMap(host,options){
   retry();
   const reconnect=()=>{if(notice.textContent)retry();};
   window.addEventListener('online',reconnect);
-  return {get map(){return active.map;},destroy(){
+  return {highlight(){active.highlight()},get map(){return active.map;},destroy(){
     dead=true;
     window.removeEventListener('online',reconnect);
     active.destroy();
   }};
 }
 
-function renderMap(host,{origin,radius,rows=[],pick=false,centre,zoom,onMove,onTap,onSelect},index,report){
+function renderMap(host,{origin,radius,rows=[],pick=false,centre,zoom,onMove,onTap,onSelect,onBrowse,marker,markerReady},index,report){
   const target=host.querySelector('.tiles');
   const map=L.map(target,{zoomControl:false,attributionControl:true,maxZoom:19,minZoom:3,
     crs:index===0?domesticCRS():L.CRS.EPSG3857});
@@ -121,17 +121,27 @@ function renderMap(host,{origin,radius,rows=[],pick=false,centre,zoom,onMove,onT
     const icon=L.divIcon({className:'origin-dot',iconSize:[20,20],iconAnchor:[10,10]});
     L.marker(origin,{icon,pane:'tooltipPane',interactive:false,keyboard:false}).addTo(map);
   }
+  const pins=[];
   for(const group of groups.values()){
     const {address,shop}=group[0];
     const title=group.length>1?group.length+' 个门店':shop.name+' '+address.name;
-    const symbol=group.length>1?group.length:shop.status==='wishlist'?'♡':'✓';
-    const icon=L.divIcon({className:'pin '+(shop.status==='wishlist'?'wish':''),iconSize:[30,30],iconAnchor:[15,30],html:'<span>'+symbol+'</span>'});
-    L.marker(address.location,{title,icon,keyboard:true,riseOnHover:true}).addTo(map)
+    const icon=L.divIcon({className:'foodPin',iconSize:[42,42],iconAnchor:[21,21],html:marker(group)});
+    const pin=L.marker(address.location,{title,icon,keyboard:true,riseOnHover:true}).addTo(map)
       .on('click',()=>onSelect(group));
+    pins.push({pin,group});
   }
+  function highlight(){
+    for(const {pin,group} of pins){
+      const el=pin.getElement();
+      markerReady(el,group);
+      pin.setZIndexOffset(el.classList.contains('chosen')?2000:0);
+    }
+  }
+  highlight();
+  map.on('dragend',()=>onBrowse?.());
   map.on('moveend',()=>onMove?.(map.getCenter(),map.getZoom()));
   map.on('click',e=>onTap?.(e.latlng,map));
-  const resize=new ResizeObserver(()=>map.invalidateSize({pan:false}));
+  const resize=new ResizeObserver(()=>map.invalidateSize({animate:false}));
   resize.observe(target);
-  return {map,destroy(){removed=true;clearTimeout(timer);clearTimeout(check);resize.disconnect();map.remove();}};
+  return {map,highlight,destroy(){removed=true;clearTimeout(timer);clearTimeout(check);resize.disconnect();map.remove();}};
 }
