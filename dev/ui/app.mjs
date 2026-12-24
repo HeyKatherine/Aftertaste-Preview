@@ -1,6 +1,6 @@
 import {loadTrial,createTrial,updateTrial,trialPhoto,trialKeys} from '../../js/data/trial.mjs?v=6';
 import {upgrade} from './upgrade.mjs?v=6';
-import {createMap,guangzhou} from './map.mjs?v=34';
+import {createMap,guangzhou} from './map.mjs?v=6b';
 import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs';
 import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
 import {collect} from './collect.mjs?v=34';
@@ -137,9 +137,15 @@ let preferencesData={};
 try{preferencesData=JSON.parse(localStorage.getItem(prefKey))||{}}catch{}
 let defaultRadius=radii.includes(preferencesData.radius)?preferencesData.radius:1000;
 const systemDark=matchMedia('(prefers-color-scheme: dark)');
+function syncChrome(){
+  const dark=document.documentElement.classList.contains('darkUI');
+  document.querySelector('meta[name="theme-color"]').content=document.querySelector('main.discover')
+    ?(dark?'#4c4023':'#ffe27c'):(dark?'#201b19':'#fff9f1');
+}
 function syncAppearance(){
   document.documentElement.dataset.theme=theme;
   document.documentElement.classList.toggle('darkUI',theme==='dark'||(!theme&&systemDark.matches));
+  syncChrome();
 }
 systemDark.addEventListener('change',syncAppearance);
 let theme=themes.includes(preferencesData.theme)?preferencesData.theme:'';
@@ -263,20 +269,44 @@ function refreshDrawer(){
   const handle=panel.querySelector('.grip');
   handle.onpointerdown=e=>{
     if(e.button!==0||!e.isPrimary)return;
-    const height=panel.offsetHeight,max=main.clientHeight-160;
+    panel.getAnimations().forEach(a=>a.cancel());
+    const height=panel.offsetHeight;
+    const max=panel.getBoundingClientRect().bottom-main.querySelector('.mapTools').getBoundingClientRect().bottom;
+    let frame=0,dy=0,dragged=false;
     handle.setPointerCapture(e.pointerId);
     handle.onpointermove=m=>{
-      if(Math.abs(e.clientY-m.clientY)<5)return;
-      panel.style.height=Math.max(72,Math.min(max,height+e.clientY-m.clientY))+'px';
+      dy=e.clientY-m.clientY;
+      if(!dragged&&Math.abs(dy)<6)return;
+      dragged=true;
+      if(!frame)frame=requestAnimationFrame(()=>{
+        frame=0;
+        panel.classList.add('dragging');
+        panel.style.height=Math.max(77,Math.min(max,height+dy))+'px';
+      });
     };
     handle.onlostpointercapture=handle.onpointercancel=handle.onpointerup=m=>{
       handle.onpointermove=handle.onlostpointercapture=handle.onpointercancel=handle.onpointerup=null;
+      cancelAnimationFrame(frame);
+      if(!dragged)return;
+      // A touch release can also generate a click on the captured button.
+      const block=ev=>{if(ev.detail)ev.stopPropagation()};
+      handle.addEventListener('click',block,{once:true});
+      setTimeout(()=>handle.removeEventListener('click',block),350);
+      const top=panel.getBoundingClientRect().top;
+      panel.classList.remove('dragging');
       panel.style.height='';
-      const dy=e.clientY-m.clientY;
-      if(m.type!=='pointerup'||Math.abs(dy)<10)return;
-      if(selected)drawer.expanded=dy>0;
-      else drawer.stop=Math.max(0,Math.min(2,drawer.stop+Math.sign(dy)*(Math.abs(dy)>max*.55?2:1)));
-      refreshDrawer();
+      if(m.type==='pointerup'&&Math.abs(dy)>=10){
+        if(selected){
+          if(drawer.expanded!==(dy>0)){drawer.expanded=dy>0;refreshDrawer()}
+        }else{
+          drawer.stop=Math.max(0,Math.min(2,drawer.stop+Math.sign(dy)*(Math.abs(dy)>max*.55?2:1)));
+          panel.dataset.mode=['low','half','full'][drawer.stop];
+        }
+      }
+      if(panel.dataset.mode!=='full')liveMap?.map.invalidateSize({animate:false});
+      const offset=top-panel.getBoundingClientRect().top;
+      if(offset&&!matchMedia('(prefers-reduced-motion: reduce)').matches)
+        panel.animate([{transform:'translateY('+offset+'px)'},{transform:'none'}],{duration:180,easing:'ease-out'});
     };
   };
 }
@@ -777,6 +807,7 @@ function render() {
   main.classList.toggle('library',state.tab===1);
   main.classList.toggle('profilePage',state.tab===2);
   main.classList.toggle('discover',state.tab===0);
+  syncChrome();
   if(state.tab===0){refreshDrawer();mountMap()}
 
   const tab=(n,title)=>button(icon(n?'book':'map')+title,'tab:'+n,state.tab===n?'on':'',state.tab===n?'aria-current="page"':'');

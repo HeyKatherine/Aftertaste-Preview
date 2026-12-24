@@ -279,9 +279,10 @@ dialog.record,dialog.editing{height:100dvh;max-height:100dvh;border-radius:0;mar
 .folder button{background:#fff9;margin-block:6px;min-height:53px}
 
 /* Keep the actual Leaflet viewport above the sheet at every stop. */
-body:has(.discover){background:var(--paper)}
+:root:has(main.discover),body:has(main.discover){background:#ffe27c}
+:root.darkUI:has(main.discover),.darkUI body:has(main.discover){background:#4c4023}
 main.discover{position:relative;max-width:660px;height:100dvh;display:flex;flex-direction:column;overflow:hidden;
- padding:calc(12px + env(safe-area-inset-top)) 16px calc(112px + var(--safe));
+ padding:calc(12px + env(safe-area-inset-top)) 16px calc(122px + var(--safe));
  background:linear-gradient(#ffe27c 0%,#ffe27c 24%,#fff7d9 65%);color:#24231d;--paper:#fff7d9;--ink:#24231d;--sub:#656354;--soft:#fff9;--line:#29271722;--card:#fffdf5;--peach:#f2eac9;--coral:#614b87}
 .discover .brand{margin:0}
 .discover .profile{background:#ffffff88}
@@ -293,9 +294,13 @@ main.discover{position:relative;max-width:660px;height:100dvh;display:flex;flex-
 .discover #geo{flex:1 1 auto;min-height:0;height:auto;position:relative;border:0}
 .discover .leaflet-control-zoom a{font-size:17px;width:27px;height:27px;line-height:27px}
 .discover .leaflet-control-attribution{font-size:9px}
-.discover:has([data-mode=full],[data-mode=expanded],[data-mode=preview]) :is(h1,.brand){display:none}
+.discover :is(.brand,.mapTools){flex:none}
+.discover:has(#nearby:is([data-mode=preview],[data-mode=expanded])) #geo{min-height:clamp(92px,17dvh,175px)}
+#nearby:is([data-mode=preview],[data-mode=expanded]){flex-shrink:1;overflow:hidden}
+#nearby.dragging{contain:layout paint;overflow:hidden}
+#nearby.dragging :is(.scrollList,.placeBody){overflow:hidden}
 .discover:has([data-mode=full]) #geo{visibility:hidden;position:absolute;width:calc(100% - 32px);height:32dvh;pointer-events:none}
-.discover:has([data-mode=full]) #nearby{flex:1;min-height:0}
+.discover:has([data-mode=full]) #nearby:not(.dragging){flex:1;min-height:0}
 .discover+nav:before{background:linear-gradient(transparent,#fff7d9 30%)}
 #nearby{display:flex;flex-direction:column;flex:none;min-height:0;padding:0 4px;max-height:calc(100% - 130px)}
 #nearby[data-mode=half]{height:clamp(204px,36dvh,395px)}
@@ -329,7 +334,7 @@ main.discover{position:relative;max-width:660px;height:100dvh;display:flex;flex-
 .foodPin.chosen{outline:3px solid #ffcf49;background:#20201b;box-shadow:0 4px 10px #15110859}
 .foodPin.chosen :is(.art,.sketch){outline:1px solid #201f19}
 @media(max-height:740px){
- main.discover{padding-top:calc(5px + env(safe-area-inset-top));padding-bottom:calc(104px + var(--safe))}
+ main.discover{padding-top:calc(5px + env(safe-area-inset-top));padding-bottom:calc(114px + var(--safe))}
  .discover h1{font-size:23px}
  .discover .brand{height:32px}
  .mapTools{padding:6px 0}
