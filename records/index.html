@@ -94,8 +94,13 @@ textarea{height:95px}
 .choices button{flex:1;border-radius:16px;background:#f0ebdf;padding:8px 0}
 .choices .on{background:#ffe27c}
 @media(max-width:365px){article{margin:0 14px}.A article>.photo{width:calc(100% + 28px);margin-left:-14px}.B .title h1{font-size:21px}nav button{font-size:12px}nav div{gap:2px}.B .title{gap:8px}}
+.swap{background:#ffffff80;padding-inline:9px}
+.B .pictures{align-items:center}
+.B .pictures img{aspect-ratio:auto;height:auto}
+.B .pictures button:has(img[src$="cake.jpg"]){width:28%}
+@media(max-width:355px){header{padding-inline:10px}header button{padding-inline:9px}}
 </style>
-<div id="page"><nav aria-label="原型切换"></nav><header class="line"></header><article></article><div class="hint">交互原型 · 导航及点评为模拟 · 刷新重置<br>示例照片来自 Unsplash</div><footer></footer></div>
+<div id="page"><nav aria-label="原型切换"></nav><header class="line"></header><article></article><div class="hint">交互原型 · 导航及点评为模拟 · 刷新重置<br>随手拍为 AI 模拟 · 原图来自 Unsplash</div><footer></footer></div>
 <dialog aria-labelledby="dt"></dialog>
 <script>
 const paths = {
@@ -184,13 +189,13 @@ const safe=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAl
 let style='B',count=3,multi=false,branch=0,slide=0
 const shop={name:'三木咖啡',price:32,notes:'桂花拿铁不太甜，尾调有淡淡的花香。下次想坐后院，下午四点的光最好。',tags:'桂花拿铁、巴斯克',rating:'必回访',visits:3,last:'11 月 23 日'}
 const branches=[['六运店','天河区 · 六运三街 8 号','480 m'],['天环店','天河区 · 天河路 218 号','820 m'],['体育中心店','天河区 · 体育东路 118 号','1.2 km'],['东山口店','越秀区 · 庙前西街 32 号','3.6 km'],['白鹅潭店','荔湾区 · 白鹅潭南路 8 号','8.2 km']]
-const pics=['latte','cafe','coffee'],current=()=>branches[multi?branch:0]
+const casual=['cup','cake','store'],original=['latte','cafe','coffee'];let pics=casual;const current=()=>branches[multi?branch:0]
 const btn=(a,txt,cls='')=>`<button type="button" class="${cls}" data-a="${a}">${txt}</button>`
 function render(){
  $('#page').className=style
  const toggles=(arr,sel,key)=>arr.map(([v,t])=>`<button data-a="${key}:${v}" aria-pressed="${sel===v}">${t}</button>`).join('')
  $('nav').innerHTML=`<div>${toggles([['A','A 美食杂志'],['B','B 私人食记'],['C','C 餐厅票根']],style,'style')}</div><div>${toggles([[0,'无照片'],[1,'单张'],[3,'多张']],count,'count')}<i></i>${toggles([[0,'单店'],[1,'多分店']],+multi,'multi')}</div>`
- $('header').innerHTML=`<b>回味 <em>Aftertaste</em></b>${btn('edit','编辑档案')}`
+ $('header').innerHTML=`<b>回味 <em>Aftertaste</em></b><div class="row">${btn('swap',pics===casual?'随手拍 ⇄':'原图 ⇄','swap')}${btn('edit' ,'编辑')}</div>`
  const [name,street,dist]=current()
  const photo=i=>btn('photo:'+i,`<img alt="查看照片 ${i+1}" src="photos/${pics[i]}.jpg">${!i&&count>1&&style!=='B'?'<span>1 / 3</span>':''}`,'photo')
  const hero=count?photo(0):`<div class="art">${dishArt('咖啡茶饮')}</div>`
@@ -218,6 +223,7 @@ document.onclick=e=>{
  const [a,v]=el.dataset.a.split(':')
  const [n,s,d]=current()
  switch(a){
+ case 'swap':pics=pics===casual?original:casual;if(!count)count=3;break
  case 'style':style=v;break
  case 'count':count=+v;break
  case 'multi':multi=!!+v;break
