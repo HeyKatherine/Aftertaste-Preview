@@ -181,7 +181,9 @@ function tiles(){
 }
 function mapPanel(){
   return '<div class="map" id="geo">'+tiles()+
-    '<div id="move" hidden>'+button('在这里找','useCentre','solid pill')+'</div></div>';
+    (!state.radius&&pool().length?button('看全部','overview','mapOverview'):'')+
+    (state.origin?button(icon('compass',18),'locateNow','mapLocate','aria-label="重新定位到我"'):'')+
+    '<div id="move" hidden>'+button((state.origin?state.radius:defaultRadius)?'在这里找 · '+rangeText(state.origin?state.radius:defaultRadius):'按这里的距离排序','useCentre','solid pill')+'</div></div>';
 }
 const drawer={stop:1,selected:null,expanded:false,scroll:0};
 function selectedBranch(rows){
@@ -194,7 +196,7 @@ function selectedBranch(rows){
 function mountMap(){
   const geo=$('#geo');
   liveMap=createMap(geo,{
-    origin:state.origin,radius:state.radius,rows:pool(),centre:view?.centre,zoom:view?.zoom,
+    origin:state.origin,myPosition,radius:state.radius,rows:pool(),centre:view?.centre,zoom:view?.zoom,
     marker(group){
       const {shop}=group[0];
       return cover(shop)+(group.length>1?'<i>'+group.length+'</i>':shop.myRating==='必回访'?'<i>♥</i>':'');
@@ -217,6 +219,9 @@ function mountMap(){
       map.panTo(point);$('#move').hidden=false;geo.classList.add('cross');
     }
   });
+}
+function currentView(){
+  return liveMap?{centre:liveMap.map.getCenter(),zoom:liveMap.map.getZoom()}:null;
 }
 function selectSpot(r,k){
   dialog.close();
@@ -242,7 +247,7 @@ function singlePlace({shop:r,address:a,index:k,meters,price},count){
     <div class="where"><b>${esc(a.name||'门店地址')}</b><small>${esc([a.city,a.district,a.street].filter(Boolean).join(' · ')||'已标记位置')}</small></div></div>`:
     button(cover(r)+'<span class="grow">'+name+'<span class="cut excerpt">'+esc(summary)+'</span></span>'+mark(label(r)),'expandSpot','entry peek');
   const dp=dpURL(a.url);
-  return `<div class="row between spotHead">${button('‹ '+(state.origin&&state.radius?'附近':'地图上有')+' '+count+' 家','nearby')}${button('餐厅档案 ↗','detail:'+r.id+':'+k)}</div>
+  return `<div class="row between spotHead">${button('‹ '+(state.origin&&state.radius?'附近':'共')+' '+count+' 家','nearby')}${button('餐厅档案 ↗','detail:'+r.id+':'+k)}</div>
     ${info}<div class="row spotFoot"><b class="grow">${distanceText}</b>
     ${drawer.expanded?(dp?'<a class="accent" target="_blank" rel="noopener noreferrer" href="'+esc(dp)+'">查看点评</a>':button('收起 ↓','expandSpot')):button('展开 ↑','expandSpot')}
     ${button('去这里 ↗','route:'+r.id+':'+k,'solid pill')}</div>`;
@@ -253,14 +258,17 @@ function refreshDrawer(){
   const rows=pool(),selected=selectedBranch(rows);
   if(!selected){drawer.selected=null;drawer.expanded=false}
   const missing=shops.filter(pending).length;
+  const cityConflict=!rows.length&&state.filters.cities.length&&findRows(shops,{
+    ...state,filters:{...state.filters,cities:[]}
+  }).length;
   panel.dataset.mode=selected?(drawer.expanded?'expanded':'preview'):['low','half','full'][drawer.stop];
   const grip=button('<span></span>','snap','grip','aria-label="轻点或上下拖动调整高度"');
   panel.innerHTML=grip+(selected?singlePlace(selected,rows.length):`
-    <div class="row between nearbyHead"><h2>${state.origin&&state.radius?'附近':'地图上有'} ${rows.length} 家</h2>
+    <div class="row between nearbyHead"><h2>${state.origin&&state.radius?'附近':'共'} ${rows.length} 家</h2>
     ${button(icon('die',17)+'帮我选','draw','pickFrom pill',rows.length?'':'disabled')}</div>
     ${chips(modes.slice(0,4),state.find,'find')}
     <div class="scrollList">${rows.map((row,i)=>libraryCard(row.shop,'',i,'spot:'+row.shop.id+':'+row.first.index,row.first.address)).join('')||
-     (!shops.length?button('＋ 收藏第一家餐厅','add','light full'):button('暂无匹配，重置条件及范围','clear','light full'))}
+     (!shops.length?button('＋ 收藏第一家餐厅','add','light full'):cityConflict?button('城市筛选隐藏了 '+cityConflict+' 家 · 清除城市限制','clearCity','light full'):button('暂无匹配，重置条件及范围','clear','light full'))}
     ${missing?button(missing+' 家待补定位 '+icon('next',14),'pending','sub full'):''}</div>`);
   const list=panel.querySelector('.scrollList');
   if(list){
@@ -324,70 +332,117 @@ function find(){
   return brand()+`<h1>今天吃什么？</h1>
     <div class="mapTools row">
      ${button(icon('pin',16)+'<span>'+esc(reference())+'</span>','place','ref pill')}
-     ${button(rangeText(state.origin?state.radius:0),'range','pill')}
+     ${state.origin?button(rangeText(state.radius),'range','pill'):button(icon('compass',16)+'我的位置','locateNow','pill')}
      ${button('筛选'+(n?' · '+n:'')+icon('down',14),'filters','pill')}
     </div>${mapPanel()}<section id="nearby"></section>`;
 }
-function setOrigin(p,name,gps=false){
+const recentKey=storage+'.places.'+(inTrial?trialKey:'main');
+let recent=[],myPosition=null,placeRun=0,allPlaces=false;
+try{recent=JSON.parse(localStorage.getItem(recentKey)||'[]').filter(p=>validLocation(p)&&typeof p.name==='string').slice(0,3)}catch{}
+function rememberPlace(p){
+  recent=p?[p,...recent.filter(old=>distanceFrom(old,p)>15)].slice(0,3):[];
+  try{localStorage.setItem(recentKey,JSON.stringify(recent))}catch{toast('最近地点仅本次可用')}
+}
+function setOrigin(p,name,gps=false,remember=false){
   if(!validLocation(p))return toast('坐标无效');
-  drawer.selected=null;drawer.scroll=0;drawer.stop=1;
-  const first=!state.origin;
+  $('#toast').hidden=true;
+  drawer.selected=null;drawer.expanded=false;drawer.scroll=0;drawer.stop=1;
+  if(!state.origin)state.radius=defaultRadius;
   state.origin={lat:p.lat,lng:p.lng,name,gps};
-  if(first)state.radius=defaultRadius;
+  if(gps)myPosition={lat:p.lat,lng:p.lng};
+  else if(remember)rememberPlace({lat:p.lat,lng:p.lng,name,street:p.street||''});
   view=null;save();
 }
 function position(){
+  allPlaces=false;
   const allow=window.isSecureContext&&navigator.geolocation;
-  sheet('想在哪儿附近找店？',`
-    ${allow?button(icon('compass')+'获取我的位置','gps','solid full'):
-    '<p class="sub">'+(window.isSecureContext?'浏览器不支持定位。':'当前是 HTTP 体验页，浏览器无法直接获取 GPS。')+'</p>'}
-    <details id="manualPosition" ${allow?'':'open'}>
-      <summary>粘贴当前位置坐标</summary>
-      <p class="sub">可填写 iPhone「指南针」显示的度分秒，或输入 GPS 纬度、经度。仅本次使用。</p>
+  const city=localStorage.getItem('aftertaste.rc9b.city')??commonCity()??'广州';
+  sheet('在哪儿找店？',`<div class="positionPanel">
+    <div class="placeSearch">${icon('search',18)}
+      <input type="search" id="keyword" aria-label="地点" placeholder="搜商圈、地标或店名" enterkeyhint="search" autocomplete="off">
+      ${button('在线搜','searchPlace','solid pill')}
+    </div>
+    <div id="onlineTools" hidden>
+      <div class="row"><label for="placeCity">优先城市</label><input id="placeCity" placeholder="不限城市" value="${esc(city)}"></div>
+      <small>食单跨城查找，优先显示同城结果。在线搜会把城市和关键词发送给${configured()?'高德':'Photon · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}。</small>
+    </div>
+    <div id="placeStatus" role="status" class="sub"></div>
+    <div id="pois"></div>
+    <div id="placeHome">
+    <div class="row shortcuts">
+      ${allow?button(icon('compass')+'我的位置','gps','solid grow'):''}
+      ${button(icon('map')+'地图选点','pick','light grow')}
+    </div>
+    <p id="geoError" class="accent" role="status">${allow?'':'当前环境不支持自动定位，可以搜索或手动选点。'}</p>
+    ${state.origin?'<div class="row activeCentre"><span class="grow"><small>找店中心 · '+rangeText(state.radius)+'</small><b>'+esc(reference())+'</b></span>'+button('清除','unset','accent')+'</div>':''}
+    ${recent.length?'<div class="row between"><h3>最近使用</h3>'+button('清空','clearRecent','sub')+'</div>'+recent.map((p,i)=>placeRow(p,'recent:'+i,'clock')).join(''):''}
+    ${button(icon('book')+'<span class="grow">从食单选择地点</span>'+icon('next',15),'fromBook','full bookPlaces')}
+    <details id="manualPosition">
+      <summary>更多方式 · 输入坐标</summary>
+      <p class="sub">支持 iPhone 指南针的度分秒，或 GPS 纬度、经度。仅本次使用。</p>
       <input id="positionInput" placeholder="23.126, 113.320" aria-label="纬度、经度" autocomplete="off">
       ${button('使用此位置','coordinates','light full')}
-    </details>
-    <p id="geoError" class="accent" role="status"></p>
-    ${button(icon('map')+'地图选点','pick','light full')}
-    <div class="row"><input id="placeCity" aria-label="城市" class="city" placeholder="城市" value="${esc(localStorage.getItem('aftertaste.rc9b.city')||'广州')}">
-    <input type="search" id="keyword" aria-label="地点" placeholder="商圈、地标或店名"></div>
-    ${button('在线搜索地点','searchPlace','light full')}
-    <small>输入时只查收藏。点击搜索将城市和关键词发送给${configured()?'高德':'Photon · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}。</small>
-    <div id="placeStatus" role="status" class="sub"></div><div id="pois"></div>
-    ${state.origin?button('清除找店中心','unset','full sub'):''}`);
+      <small id="coordError" role="alert"></small>
+    </details></div></div>`);
   $('#positionInput').onkeydown=e=>{if(e.key==='Enter')coordinates();};
-  $('#keyword').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)searchPlace();};
-  $('#keyword').oninput=$('#placeCity').oninput=refreshPlaces;
+  $('#keyword').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();searchPlace()}};
+  $('#keyword').oninput=()=>{allPlaces=false;refreshPlaces()};
+  $('#placeCity').oninput=refreshPlaces;
   refreshPlaces();
 }
+function placeRow(p,action,symbol='pin'){
+  return button(icon(symbol,17)+'<span class="grow">'+esc(p.name)+(p.street?'<small>'+esc(p.street)+'</small>':'')+'</span>'+icon('next',14),action,'placeRow full');
+}
+function commonCity(){
+  const counts=new Map();
+  for(const r of shops)for(const a of r.addresses){
+    const city=Utils.shortCityName(a.city);
+    if(city&&validLocation(a.location))counts.set(city,(counts.get(city)||0)+1);
+  }
+  return [...counts].sort((a,b)=>b[1]-a[1])[0]?.[0];
+}
+function localPlace(r,a){
+  const {title,address}=locationLabel(a);
+  const norm=s=>s.normalize('NFKC').toLowerCase().replace(/\s/g,'');
+  const name=!a.name?r.name:norm(title).includes(norm(r.name))?title:r.name+' · '+title;
+  return {...a.location,name,street:address,city:Utils.shortCityName(a.city)};
+}
 function localPlaces(q,city){
-  const term=q.toLowerCase();
-  return shops.flatMap(r=>r.addresses.filter(a=>validLocation(a.location)&&(!city||!a.city||Utils.shortCityName(a.city)===city)&&
-    [r.name,a.name,a.street,a.district,a.city].join(' ').toLowerCase().includes(term)).map(a=>({...a.location,
-      name:[r.name,a.name!==r.name?a.name:''].filter(Boolean).join(' · '),street:a.street})));
+  const norm=s=>s.normalize('NFKC').toLowerCase().replace(/\s/g,'');
+  const term=norm(q);
+  return shops.flatMap(r=>r.addresses.filter(a=>validLocation(a.location)&&
+    norm([r.name,a.name,a.street,a.district,a.city].join(' ')).includes(term)).map(a=>localPlace(r,a)))
+    .sort((a,b)=>city?Number(b.city===city)-Number(a.city===city):0);
 }
 function showPlaces(local,online=[]){
-  options=[...local,...online];
-  const section=(title,list,offset)=>list.length?'<h3>'+title+'</h3>'+list.map((p,i)=>button('<span class="grow">'+esc(p.name)+'<small>'+esc(p.street||'')+'</small></span>','result:'+(i+offset),'light choice')).join(''):'';
-  $('#pois').innerHTML=section('收藏地址',local,0)+section('在线地点',online,local.length);
+  options=[...online,...local];
+  const section=(title,list,offset)=>list.length?'<h3>'+title+' · '+list.length+'</h3>'+list.map((p,i)=>placeRow(p,'result:'+(i+offset))).join(''):'';
+  $('#pois').innerHTML=(allPlaces?button('‹ 返回最近地点','place','sub'):'')+
+    section('在线地点',online,0)+section('我的食单',local,online.length);
 }
-let placeRun=0;
 function refreshPlaces(){
   const q=$('#keyword').value.trim(),city=Utils.shortCityName($('#placeCity').value.trim());
-  const local=localPlaces(q,q?city:'');
+  const local=q||allPlaces?localPlaces(q,city):[];
+  $('#placeHome').hidden=!!q||allPlaces;
+  const gpsButton=dialog.querySelector('[data-act=gps]');
+  if((q||allPlaces)&&gpsButton?.disabled){
+    gpsButton.disabled=false;gpsButton.textContent='我的位置';$('#geoError').textContent='';
+  }
+  $('#onlineTools').hidden=!q;
   showPlaces(local);
   const status=$('#placeStatus'),btn=dialog.querySelector('[data-act=searchPlace]');
   btn.disabled=!q;
-  status.textContent=q&&!local.length?'收藏中没有匹配地址，可在线搜索。':'';
+  status.textContent=local.length?'':q?'食单里没有匹配地点，可试试在线搜。':allPlaces?'食单中还没有标好位置的门店。':'';
   return {q,city,local,status,btn,run:++placeRun};
 }
 async function searchPlace(){
   if(dialog.querySelector('[data-act=searchPlace]').disabled)return;
   const {q,city,local,status,btn,run}=refreshPlaces();
+  $('#keyword').blur();
   const current=()=>status.isConnected&&dialog.open&&placeRun===run;
   btn.disabled=true;
   status.textContent='正在查找地点…';
-  localStorage.setItem('aftertaste.rc9b.city',city);
+  try{localStorage.setItem('aftertaste.rc9b.city',city)}catch{}
   try{
     const online=configured()?(await search(q,city)).rows.filter(p=>validLocation(p.location))
       .map(p=>({...p.location,name:p.name,street:p.address})):await publicPlaces(q,city);
@@ -401,19 +456,30 @@ async function searchPlace(){
 function coordinates(){
   const point=parsePosition($('#positionInput').value);
   if(point)return setOrigin(point,'输入的位置');
-  $('#geoError').textContent='请先填纬度，再填经度，例如 23.126, 113.320 或 23°7′34″N 113°19′12″E。';
+  $('#coordError').textContent='请先填纬度，再填经度，例如 23.126, 113.320 或 23°7′34″N 113°19′12″E。';
 }
-function gps(){
-  const error=$('#geoError'),btn=dialog.querySelector('[data-act=gps]');
+function gps(direct=false){
+  if(direct&&(!window.isSecureContext||!navigator.geolocation))return position();
+  const shortcut=direct?document.querySelector('[data-act=locateNow]'):null;
+  const error=$('#geoError'),btn=shortcut||dialog.querySelector('[data-act=gps]');
+  if(!btn)return;
   btn.disabled=true;
-  error.textContent='定位中…';
-  const current=()=>error.isConnected&&dialog.open;
-  btn.textContent='正在获取位置…';
+  const progress=text=>{if(direct)toast(text);else error.textContent=text};
+  const request=++placeRun;
+  const current=()=>request===placeRun&&btn.isConnected&&(direct?!dialog.open:dialog.open);
+  if(direct){
+    progress('正在获取位置…');
+    // Ignore late fixes once the user chooses another action.
+    document.addEventListener('click',()=>{
+      if(btn.isConnected&&btn.disabled){btn.disabled=false;placeRun++;$('#toast').hidden=true}
+    },{once:true,capture:true});
+  }else btn.textContent='正在获取位置…';
   function failed(e){
     if(!current())return;
     btn.disabled=false;
-    btn.textContent='重试定位';
-    error.textContent=e.code===1?'未获定位权限，请在手机定位服务及浏览器的网站设置中允许使用位置。':
+    if(direct){$('#toast').hidden=true;position()}
+    dialog.querySelector('[data-act=gps]').textContent='重试定位';
+    $('#geoError').textContent=e.code===1?'未获定位权限，请在手机定位服务及浏览器的网站设置中允许使用位置。':
       e.code===3?'定位超时，请重试或使用地图选点。':'暂时无法取得坐标，请检查定位服务或使用地图选点。';
   }
   function locate(precise){
@@ -426,7 +492,7 @@ function gps(){
       if(!current())return;
       if(e){
         if(!precise||e.code===1)return failed(e);
-        error.textContent='精确定位暂不可用，正在尝试普通定位…';
+        progress('精确定位暂不可用，正在尝试普通定位…');
         return locate(false);
       }
       const point={lat:coords.latitude,lng:coords.longitude};
@@ -434,7 +500,7 @@ function gps(){
       setOrigin(point,'我的位置',true);
       window.scrollTo(0,0);
       const accuracy=Number.isFinite(coords.accuracy)?' · 精度约 '+fmt(coords.accuracy):'';
-      toast((state.map?'已定位到蓝点':'已按当前位置排序')+accuracy);
+      toast((state.radius&&coords.accuracy>state.radius?'定位误差大于范围，建议地图选点':'已定位到蓝点')+accuracy);
     }
     try{
       navigator.geolocation.getCurrentPosition(
@@ -451,9 +517,9 @@ function pick(r,k){
     <p>${r?esc([r.name,address?.name,address?.street].filter(Boolean).join(' · ')):'拖动地图或点击地点，将十字对准目的地。'}</p>
     <div class="map cross" id="pickMap">${tiles()}</div>
     <p class="sub" id="coords"></p>`,button(r?'保存门店坐标':'以这里为中心','picked','solid'));
-  const centre=address?.location||state.origin||view?.centre||shops.flatMap(s=>s.addresses).find(a=>a.location)?.location||guangzhou;
+  const centre=address?.location||state.origin||view?.centre||liveMap?.map.getCenter()||shops.flatMap(s=>s.addresses).find(a=>a.location)?.location||guangzhou;
   const onMove=p=>$('#coords').textContent='中心点 · '+p.lat.toFixed(5)+', '+p.lng.toFixed(5);
-  picker=createMap($('#pickMap'),{centre,zoom:address?.location?17:13,pick:true,onMove,onTap:(p,m)=>m.panTo(p)});
+  picker=createMap($('#pickMap'),{centre,myPosition,zoom:address?.location?17:13,pick:true,onMove,onTap:(p,m)=>m.panTo(p)});
   onMove(centre);
 }
 async function picked(){
@@ -554,7 +620,7 @@ function applyFilters(){
     drawLibraryRound();
     return;
   }
-  state.find=draftMode;state.radius=draftRadius;state.filters=draftFilters;view=null;
+  state.find=draftMode;state.radius=draftRadius;state.filters=draftFilters;view=state.origin&&!draftRadius?currentView():null;
   if(adjusting){render();draw()}else save();
 }
 function startDeck(rows,title){
@@ -871,11 +937,11 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC4 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC5 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('待补位置 · '+shops.filter(pending).length,'pending')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
 
-    <p class="sub">收藏仅保存在当前浏览器，与旧版、体验版分开。地图可手动选点，精确参考位置仅本次使用。</p>
+    <p class="sub">收藏仅保存在当前浏览器，与旧版、体验版分开。最近选过的食单和在线地点仅保留三处，可随时清空。GPS 和手填坐标仅本次使用。</p>
     ${button('查看收藏','tab:1','accent full')}</div>`;
 }
 function render() {
@@ -1096,18 +1162,31 @@ const actions={
   spot:(id,k,r)=>selectSpot(r,k),nearby:showNearby,
   expandSpot:()=>{drawer.expanded=!drawer.expanded;refreshDrawer()},
   snap:()=>{if(drawer.selected)drawer.expanded=!drawer.expanded;else drawer.stop=(drawer.stop+1)%3;refreshDrawer()},
-  find:i=>{state.find=modes[i];if(i===1||i===3)state.filters.ratings=[];view=null;render();},
+  find:i=>{state.find=modes[i];if(i===1||i===3)state.filters.ratings=[];view=state.origin&&!state.radius?currentView():null;render();},
   library:i=>{state.library=modes[i];render();},
   sort:()=>choices('排序',sorts,state.sort,'sortBy'),
   sortBy:i=>{state.sort=i;save();},
   resetSearch:()=>{state.query='';state.library='全部';render();},
-  useAddress:(id,k,r)=>{state.tab=0;setOrigin(r.addresses[k].location,r.addresses[k].name||r.name);window.scrollTo(0,0);},
-  place:position,gps,coordinates,searchPlace,result:i=>setOrigin(options[i],options[i].name),
+  useAddress:(id,k,r)=>{state.tab=0;const p=localPlace(r,r.addresses[k]);setOrigin(p,p.name,false,true);window.scrollTo(0,0);},
+  place:position,gps:()=>gps(),coordinates,searchPlace,
+  overview:()=>{
+    const points=pool().flatMap(row=>row.branches.map(b=>b.address.location));
+    if(!points.length)return;
+    if(state.origin)points.push(state.origin);
+    liveMap.map.fitBounds(points,{padding:[32,32],maxZoom:16,animate:false});
+    $('#move').hidden=true;$('#geo').classList.remove('cross');
+  },
+  clearCity:()=>{state.filters.cities=[];drawer.scroll=0;view=null;render()},
+  locateNow:()=>gps(true),
+  fromBook:()=>{allPlaces=true;refreshPlaces()},
+  clearRecent:()=>{rememberPlace(null);position()},
+  recent:i=>setOrigin(recent[i],recent[i].name,false,true),
+  result:i=>setOrigin(options[i],options[i].name,false,true),
   pick:()=>pick(),pinAddress:(id,k,r)=>pick(r,k),picked,
   useCentre:()=>setOrigin(liveMap.map.getCenter().wrap(),'地图选点'),
   unset:()=>{state.origin=null;state.radius=0;view=null;save();},
   range:()=>state.origin?choices('距离范围',radii.map(rangeText),radii.indexOf(state.radius),'radius'):position(),
-  radius:i=>{state.radius=radii[i];view=null;save();},
+  radius:i=>{state.radius=radii[i];view=state.radius?null:currentView();save();},
   filters:()=>openFilters(false),adjustDraw:()=>openFilters(true),
   toggle,resetFilters:()=>{draftFilters=blankFilters();draftMode='全部';draftRadius=0;filters();},
   filterMode:i=>{

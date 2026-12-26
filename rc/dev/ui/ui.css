@@ -575,3 +575,35 @@ dialog.record{--stock:#fffbef;--paper:#ffe27c;--ink:#24231d;--sub:#665e50;--card
 .ratingOptions input:checked+span{box-shadow:inset 0 0 0 2px var(--ink);background:#e7bb351c}
 .ratingOptions input:focus-visible+span{outline:2px solid var(--coral);outline-offset:2px}
 @media(max-width:360px){.ratingOptions .ratingMark{font-size:12px;padding-inline:3px}}
+
+/* Location chooser and map controls */
+.placeSearch{display:flex;align-items:center;gap:7px;background:var(--soft);padding:6px 6px 6px 13px;border-radius:17px}
+.placeSearch input{background:none;border:0;flex:1;padding:7px 0;min-width:0}
+.placeSearch input::placeholder{font-size:14px}
+.placeSearch button{font-size:13px;min-height:36px;flex:none}
+.positionPanel .shortcuts{margin:14px 0 9px}
+.positionPanel .shortcuts button{height:46px;border-radius:15px}
+.positionPanel .grow{text-align:left}
+.positionPanel h3{margin:0;font-size:14px}
+.positionPanel small,.activeCentre b{display:block}
+.positionPanel .activeCentre{border-radius:14px;background:var(--soft);padding:10px 14px;margin:14px 0 6px}
+.positionPanel .activeCentre button{font-size:13px}
+#onlineTools .row{margin:10px 0}
+#onlineTools label{font-size:13px;color:var(--sub);margin:0}
+#placeCity{width:9em;max-width:60%;background:var(--card);padding:7px 12px;border-radius:12px}
+#onlineTools small{font-size:12px}
+#placeStatus:not(:empty),#pois h3{margin-top:14px}
+.placeRow,.bookPlaces{border-radius:0;border-bottom:1px solid var(--line);padding:12px 4px;gap:12px;text-align:left;font-size:15px}
+.placeRow small{font-weight:400;font-size:12px;margin-top:2px}
+.placeRow svg,.bookPlaces svg{flex:none;color:var(--sub)}
+#manualPosition{color:var(--sub);margin:7px 0;font-size:13px}
+.mapLocate,.mapOverview{position:absolute;z-index:999;background:var(--card);color:var(--ink);box-shadow:0 2px 8px #32281624;border:1px solid var(--line)}
+.mapLocate{bottom:14px;left:12px;border-radius:50%;padding:0;width:40px;min-height:40px}
+.mapOverview{right:10px;top:10px;border-radius:22px;font-size:12px;padding:5px 11px;min-height:32px}
+.target-pin{pointer-events:none;filter:drop-shadow(0 2px 3px #33271240)}
+.target-pin svg{display:block;width:100%}
+#geo.cross .mapOverview,#geo.cross .mapLocate{display:none}
+#geo.cross #move button{font-size:13px;min-height:36px}
+#geo.cross #move{bottom:10px}
+#geo:has(.leaflet-container) .tile-status{max-width:55%}
+.discover:has(#nearby:is([data-mode=preview],[data-mode=expanded])) .mapOverview{right:56px}
