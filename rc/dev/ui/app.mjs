@@ -147,7 +147,7 @@ let defaultRadius=radii.includes(preferencesData.radius)?preferencesData.radius:
 const systemDark=matchMedia('(prefers-color-scheme: dark)');
 function syncChrome(){
   const dark=document.documentElement.classList.contains('darkUI');
-  document.querySelector('meta[name="theme-color"]').content=document.querySelector('main.discover')
+  document.querySelector('meta[name="theme-color"]').content=document.querySelector('main.discover,main.library')
     ?(dark?'#4c4023':'#ffe27c'):(dark?'#201b19':'#fff9f1');
 }
 function syncAppearance(){
@@ -937,7 +937,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC5 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC6 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('待补位置 · '+shops.filter(pending).length,'pending')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
 
@@ -947,7 +947,8 @@ function mine() {
 function render() {
   liveMap?.destroy();liveMap=null;
   main.innerHTML=[find,library,mine][state.tab]();
-  if(inTrial&&state.tab===1)main.insertAdjacentHTML('afterbegin','<small class="trialMark">'+libraryName(model,keys.indexOf(trialKey))+' · 仅保存在本机</small>');
+  if(inTrial)main.dataset.libraryKind=model.restoredKind||'trial';
+  else delete main.dataset.libraryKind;
   if(state.tab===1) results();else fillPhotos(main);
   main.classList.toggle('library',state.tab===1);
   main.classList.toggle('profilePage',state.tab===2);
@@ -1092,7 +1093,7 @@ function preferences(){
     <label>安全密钥<input type="password" id="code" autocomplete="off"></label>
     ${configured()?button('移除高德配置','unconfigure','accent'):''}
     <h3>剪贴板</h3><label><input id="auto" type="checkbox" ${model.auto?'checked':''}> 进入食单时识别点评分享</label>
-    <p class="sub">系统可能请求读取权限。只提示识别到的点评链接，不自动收藏。</p>`,
+    <p class="sub">仅在浏览器已授权时自动识别，不自动收藏。也可将点评分享直接粘贴到食单搜索框。</p>`,
     button('保存设置','configure','solid'));
 }
 function startSupplement(shop,text='',index){
@@ -1105,10 +1106,14 @@ function startSupplement(shop,text='',index){
 let lastClip='';
 async function clipboardHint(){
   const hint=$('#clip');
-  if(!hint||dialog.open||!model.auto||!navigator.clipboard?.readText)return;
+  const active=()=>hint?.isConnected&&!document.hidden&&!dialog.open&&model.auto;
+  if(!active()||!navigator.clipboard?.readText||!navigator.permissions?.query)return;
   try{
+    // WebKit may show a Paste popover on readText even when no link is present.
+    const permission=await navigator.permissions.query({name:'clipboard-read'});
+    if(permission.state!=='granted'||!active())return;
     const text=await navigator.clipboard.readText();
-    if(!hint.isConnected||dialog.open||!model.auto||text===lastClip)return;
+    if(!active()||text===lastClip)return;
     hint.replaceChildren();
     if(!parseShare(text).url)return;
     lastClip=text;
