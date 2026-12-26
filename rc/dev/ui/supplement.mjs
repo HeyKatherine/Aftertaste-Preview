@@ -1,3 +1,6 @@
+import {cityFor,lookupLocation,setMissingPoint} from '../../js/services/locate.mjs';
+import {configured} from '../../js/services/places.mjs';
+import {validLocation} from '../../js/services/find.mjs';
 import {norm,parseShare,splitName,shopId,inferCity} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare} from '../../js/services/branches.mjs';
 
@@ -154,6 +157,7 @@ export function supplement(ctx,target,text='',preferred){
   function preview(shop,k){
     const {entry,exact}=m;
     const list=changes(shop,k,entry), conflicts=list.filter(c=>c.conflict);
+    const canLocate=configured()&&!validLocation(shop.addresses[k]?.location)&&!!cityFor({...entry,...shop.addresses[k],city:shop.addresses[k]?.city||entry.city});
     const added=list.filter(c=>!c.conflict);
     const desc=k===-1?'新增门店':label(shop.addresses[k]);
     const warning=target===shop&&preferred>=0&&k>=0&&preferred!==k?'<p class="accent">分享匹配到另一家分店，请核对保存目标。</p>':'';
@@ -173,20 +177,21 @@ export function supplement(ctx,target,text='',preferred){
       ${conflicts.length?'<h3>有差异 · 勾选才更新</h3>':''}
       ${conflicts.map(c=>`<label class="dpDiff"><input type="checkbox" value="${c.key}"><span>${c.title} · 原有 ${format(c,c.before)}<br>改为 ${format(c,c.value)}</span></label>`).join('')}
       ${summary}
-      ${!list.length?'<p>已识别的资料与这家门店一致，无需重复保存。</p>':''}
+      ${!list.length&&!canLocate?'<p>已识别的资料与这家门店一致，无需重复保存。</p>':''}
       <details><summary>查看粘贴原文</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.text)}</p></details>
       ${missing?'<small>未识别项不会覆盖原值。可展开原文核对。</small>':''}
+      ${canLocate?'<p>保存时会用高德匹配地图位置，仅采用明确匹配的结果。</p>':''}
       <p class="sub">保留我的分类、评价、笔记、照片和原定位。地址变更后请核对地图位置。</p>
-      ${btn('dpAgain','重新粘贴','accent full')}`,
-      btn('dpBack',exact.length?'返回':'换门店')+(list.length?btn('dpSave',k<0?'确认添加':'确认更新','solid'):btn('dpExisting','查看该门店','solid')));
+      <p role="status" id="dpLocation"></p>${btn('dpAgain','重新粘贴','accent full')}`,
+      btn('dpBack',exact.length?'返回':'换门店')+(list.length||canLocate?btn('dpSave',k<0?'确认添加':'确认更新','solid'):btn('dpExisting','查看该门店','solid')));
     on('dpBack',()=>exact.length?back():doors(shop));on('dpAgain',()=>input());
-    if(!list.length)return on('dpExisting',()=>detail(shop,k));
+    if(!list.length&&!canLocate)return on('dpExisting',()=>detail(shop,k));
     const save=$('#dpSave');
     const selected=()=>new Set([...dialog.querySelectorAll('.dpDiff input:checked')].map(x=>x.value));
     const refresh=()=>{
       const n=added.length+selected().size;
-      save.disabled=!n;
-      save.textContent=k<0?'确认添加':n?'补全 '+n+' 项':'请选择更新项';
+      save.disabled=!n&&!canLocate;
+      save.textContent=k<0?'确认添加':n?'补全 '+n+' 项':canLocate?'匹配地图位置':'请选择更新项';
     };
     dialog.oninput=refresh;refresh();
     on('dpSave',async()=>{
@@ -194,6 +199,26 @@ export function supplement(ctx,target,text='',preferred){
       save.disabled=true;
       const accepted=selected();
       const {next,index}=applyChanges(shop,k,entry,accepted,k<0?Utils.uuid():null);
+      const address=next.addresses[index];
+      let result=validLocation(address.location)?'已保留原地图位置':'未标记地图位置';
+      if(canLocate&&cityFor(address)){
+        save.textContent='正在匹配位置…';
+        $('.content').inert=true;
+        $('#dpBack').disabled=true;
+        try{
+          const options=await lookupLocation(next.name,address,next.addresses);
+          result=setMissingPoint(address,options.find(b=>b.strong))?'已匹配地图位置':'未能唯一匹配，可在档案中标记地图位置';
+        }catch(e){result='位置匹配失败 · '+e.message;}
+        if(!save.isConnected||!dialog.open||!shops.includes(shop))return;
+        $('.content').inert=false;
+        $('#dpBack').disabled=false;
+        if(!added.length&&!accepted.size&&!validLocation(address.location)){
+          refresh();
+          save.textContent='重试匹配';
+          $('#dpLocation').textContent=result;
+          return;
+        }
+      }
       if(!await replaceShop(next)){save.disabled=false;return}
       const saved=await ctx.readSaved(shop.id).catch(()=>null);
       const stored=saved?.addresses.find(a=>a.id===next.addresses[index].id);
@@ -205,7 +230,7 @@ export function supplement(ctx,target,text='',preferred){
       const kept=conflicts.filter(c=>!accepted.has(c.key));
       const receipt=applied.map(c=>'<div class="dpField"><b>'+c.title+'</b><div>'+format(c,valueOf(saved,stored,c.key))+'</div></div>').join('')+
         kept.map(c=>'<p class="sub">未勾选，保留原'+c.title+' '+format(c,c.before)+'</p>').join('');
-      sheet(k<0?'已添加门店':'资料已更新',`<h2>${esc(next.name)}</h2><p>${esc(label(stored))}</p>${receipt}`+
+      sheet(k<0?'已添加门店':'资料已更新',`<h2>${esc(next.name)}</h2><p>${esc(label(stored))}</p><p>${esc(result)}</p>${receipt}`+
         btn('dpDone','完成','accent full'),btn('dpUndo','撤销')+btn('dpView','查看档案','solid'));
       on('dpView',()=>detail(next,index));
       on('dpDone',()=>target?detail(next,index):dialog.close());

@@ -1,5 +1,7 @@
+import {rankedPlaces,cityFor} from '../../js/services/locate.mjs';
+import {validLocation} from '../../js/services/find.mjs';
 import {dpURL,norm,parseShare,categoryFor,inferCity} from '../../js/services/dianping.mjs?v=7f';
-import {fromShare,sameAddress,knownBranch,combine,candidate,exactMatch} from '../../js/services/branches.mjs';
+import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
 import {configured,search} from '../../js/services/places.mjs';
 
 const demo='示例茶室（广州公园店）,★★★★,\n¥21/人,越秀,茶饮果汁,\n公园路1号,\nhttps://m.dianping.com/shopinfo/example?cityid=4';
@@ -37,9 +39,10 @@ export function collect(ctx,target,editing,raw=''){
     <div id="candidates"></div><div id="bottomError" role="alert"></div>`,footer);
   $('dialog').classList.add('editing','collecting');
   const panel=$('#share');
-  let point=null,readPoint;
+  let point=null,readPoint,lookupTask,queried=false;
+  const lookup=next=>busy?lookupTask:(lookupTask=runLookup(next));
   function resetPoint(){
-    point=null;$('#inlineMap').hidden=true;$('#pointState').textContent='';
+    point=null;$('#inlineMap').hidden=true;$('#pointState').textContent=validLocation(editing?.location)?'已保留原地图位置，手动重新选点才会修改。':'';
     $('[data-act="clearPoint"]').hidden=true;
     $('[data-act="manualPoint"]').textContent='地图选点';
   }
@@ -52,7 +55,7 @@ export function collect(ctx,target,editing,raw=''){
   const entry=()=>fromShare({...fields(),url:link});
   const targetRow=()=>shops.find(r=>r.id===selected);
   function invalidate(){
-    generation++;returned=0;clearTimeout(timer);options=[];chosen.clear();current=-1;more=false;page=0;busy=false;
+    queried=false;lookupTask=null;generation++;returned=0;clearTimeout(timer);options=[];chosen.clear();current=-1;more=false;page=0;busy=false;
     resetPoint();$('#candidates').replaceChildren();
     $('#lookupState').textContent='';
   }
@@ -111,7 +114,7 @@ export function collect(ctx,target,editing,raw=''){
     $('#links').innerHTML=data.urls.length>1?'<label>选择门店链接<select id="link">'+data.urls.map(u=>'<option>'+esc(u)+'</option>').join('')+'</select></label>':
       link?'<small class="accent">已提取大众点评链接</small>':'';
     setCategory();update();
-    if(mapReady&&data.url&&val('name')&&val('city')&&(!target||norm(data.name)===norm(target.name))){
+    if(mapReady&&!validLocation(editing?.location)&&data.url&&val('name')&&val('city')&&(!target||norm(data.name)===norm(target.name))){
       $('#lookupState').textContent='即将查询高德门店…';
       timer=setTimeout(()=>lookup(),450);
     }
@@ -129,7 +132,7 @@ export function collect(ctx,target,editing,raw=''){
         <input type="checkbox" data-select="${i}" ${locked?'disabled':''} ${isMain||chosen.has(i)?'checked':''}>
         <span class="grow">${esc(a.name)}<small>${old?'已收藏':isMain?'本店定位':a.uncertain?'请核对名称或坐标':''}</small>
         <small>${esc([a.city,a.district,a.street].filter(Boolean).join(' · '))}</small></span></label>
-        ${a.location&&!old?button(isMain?'取消定位':'设为本店','main:'+i,'accent'):''}</div>`;
+        ${a.location&&!old&&!validLocation(editing?.location)?button(isMain?'取消定位':'设为本店','main:'+i,'accent'):''}</div>`;
     });
     const visible=rows.filter(Boolean);
     el.innerHTML='<div class="row between"><small>'+visible.length+' 个候选</small>'+button('选全部匹配项','all','sub')+button('清空勾选','none','sub')+'</div>'+
@@ -140,7 +143,7 @@ export function collect(ctx,target,editing,raw=''){
     $('#lookupState').innerHTML=button((current>=0?'已匹配本店':'核对定位')+(available?' · '+esc(val('city'))+'另有 '+available+' 家候选 · 查看并添加 ↓':' · '+reason+(more?'，可加载更多':'')+' ↓'),'jump','on full');
     update();
   }
-  async function lookup(next=false){
+  async function runLookup(next=false){
     if(!live()||busy||!$('#inlineMap').hidden)return;
     clearTimeout(timer);
     const f=fields();
@@ -149,9 +152,9 @@ export function collect(ctx,target,editing,raw=''){
     if(!next){const pinned=point;invalidate();if(pinned){point=pinned;$('#pointState').textContent='已保留手动选点';$('[data-act="clearPoint"]').hidden=false;}}
     const run=generation;
     busy=true;message('');
-    $('#lookupState').textContent='高德搜索中，可先保存文字地址…';
+    $('#lookupState').textContent='正在匹配高德门店，未匹配时仍会保存文字地址…';
     $('#candidates').textContent='正在查找 '+f.city+' 的门店…';
-    const full=f.branch?f.name+'('+f.branch+')':f.name+' '+f.street;
+    const full=[f.name,f.branch,f.street].filter(Boolean).join(' ');
     try{
       const [brand,shop]=await Promise.allSettled([
         search(f.name,f.city,page+1),
@@ -167,8 +170,10 @@ export function collect(ctx,target,editing,raw=''){
         const a=candidate(p,f.name,f.city);
         if(a&&!options.some(b=>sameAddress(a,b)))options.push(a);
       }
-      const hits=options.filter(a=>exactMatch(entry(),a));
-      if(!point&&!next&&hits.length===1&&!targetRow()?.addresses.some(b=>b!==editing&&b.location&&sameAddress(b,hits[0])))current=options.indexOf(hits[0]);
+      const hit=rankedPlaces(f.name,{...entry(),city:f.city},results,targetRow()?.addresses).find(b=>b.strong);
+      if(!point&&!next&&hit&&!validLocation(editing?.location)){
+        current=options.findIndex(a=>hit.amapId?a.amapId===hit.amapId:a.location===hit.location);
+      }
       list();
       if(brand.status==='rejected'){
         $('#lookupState').textContent='同品牌查询未完成';
@@ -178,7 +183,7 @@ export function collect(ctx,target,editing,raw=''){
       if(!live()||run!==generation)return;
       if(options.length)list();else $('#candidates').replaceChildren();
       $('#lookupState').textContent='';message(error.message);
-    }finally{if(run===generation)busy=false;}
+    }finally{if(run===generation){busy=false;queried=true;}}
   }
   function submit(){
     const f=fields();
@@ -186,6 +191,20 @@ export function collect(ctx,target,editing,raw=''){
     if(val('storeURL')&&!dpURL(link))return message('请检查大众点评链接或留空。');
     if(!f.name)return message('请填写餐厅名称。');
     if(!$('#price').validity.valid)return message('请检查人均价格。');
+    const city=cityFor(entry());
+    if(mapReady&&!point&&!validLocation(editing?.location)&&!queried&&city&&(f.branch||f.street)){
+      if(!f.city)$('#city').value=city;
+      const task=busy?lookupTask:lookup();
+      const btn=$('[data-act="submit"]');
+      btn.disabled=true;btn.textContent='正在匹配位置…';
+      $('dialog .content').inert=true;
+      return task.then(()=>{
+        if(!live())return;
+        $('dialog .content').inert=false;
+        update();
+        if(!btn.disabled&&queried)submit();
+      });
+    }
     const old=targetRow();
     const r=old?structuredClone(old):{
       id:Math.max(100,...shops.map(r=>r.id),...(model.removed||[]).map(r=>r.id))+1,name:f.name,status:'wishlist',myRating:'',
@@ -201,7 +220,7 @@ export function collect(ctx,target,editing,raw=''){
     if(editing&&!a.name&&!a.street&&!a.url&&!poi&&!point)return message('请保留地址或分店名称。');
     if(poi){
       a.name ||= poi.name;a.street ||= poi.street;a.district ||= poi.district;
-      a.amapId=poi.amapId;a.location=poi.location;
+      if(!validLocation(editing?.location)){a.amapId=poi.amapId;a.location=poi.location;}
     }
     if(point){a.location=point;a.amapId=null;}
     let index;
@@ -209,8 +228,7 @@ export function collect(ctx,target,editing,raw=''){
       if(a.dianpingId&&editing.dianpingId&&a.dianpingId!==editing.dianpingId)return message('识别为另一分店，请用「添加地址」追加。');
       index=r.addresses.findIndex(x=>x.id===editing.id);
       if(r.addresses.some((x,i)=>i!==index&&sameAddress(x,a)))return message('该门店已存在，请返回原地址编辑。');
-      const moved=['street','city','name'].some(k=>a[k]!==editing[k]);
-      r.addresses[index]={...editing,...(moved?{location:null,amapId:null}:{}),...a};
+      r.addresses[index]={...editing,...a};
 
     }else if(a.name||a.street||link||poi||point){
       index=combine(r.addresses,a);
@@ -307,6 +325,7 @@ export function collect(ctx,target,editing,raw=''){
     $('#category').value=target.cuisine;
     for(const id of ['price','stars','subcategory','category'])$('#'+id).closest('label').hidden=true;
     if(editing){
+      resetPoint();
       $('#branch').value=editing.name||'';$('#district').value=editing.district||'';
       $('#street').value=editing.street||'';
     }
