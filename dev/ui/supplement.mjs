@@ -1,4 +1,4 @@
-import {norm,parseShare,splitName,shopId,inferCity} from '../../js/services/dianping.mjs';
+import {norm,parseShare,splitName,shopId,inferCity} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare} from '../../js/services/branches.mjs';
 
 const identity=a=>a.dianpingId||shopId(a.url);
@@ -132,17 +132,28 @@ export function supplement(ctx,target,text='',preferred){
     const desc=k===-1?'新增门店':label(shop.addresses[k]);
     const warning=target===shop&&preferred>=0&&k>=0&&preferred!==k?'<p class="accent">分享匹配到另一家分店，请核对保存目标。</p>':'';
     const format=(c,v)=>c.key==='url'?'<details><summary>查看链接</summary>'+esc(v)+'</details>':esc(c.key==='pricePerPerson'?'¥'+v+'/人':v);
+    const other=['dianpingRating','pricePerPerson','subcategory','district'].filter(key=>!list.some(c=>c.key===key));
+    const missing=other.some(key=>!present(entry[key]));
+    const summary=other.map(key=>{
+      const old=shop.addresses[k]?.[key];
+      const value=present(entry[key])?entry[key]:old;
+      const status=present(entry[key])?'已一致':present(old)?'未识别 · 保留原值':'未识别';
+      return `<div class="dpField"><b>${fields[key]}</b><div>${present(value)?format({key},value)+' · ':''}<small>${status}</small></div></div>`;
+    }).join('');
     sheet('核对补全资料',source()+`<small>保存到${exact.length?' · 点评链接匹配':''}</small><h2>${esc(shop.name)}</h2><p>${esc(desc)}</p>${warning}
       ${added.length?'<h3>补充 '+added.length+' 项</h3>':''}
       ${added.map(c=>`<div class="dpField"><b>${c.title}</b><div>${format(c,c.value)}</div></div>`).join('')}
       ${conflicts.length?'<h3>有差异 · 勾选才更新</h3>':''}
       ${conflicts.map(c=>`<label class="dpDiff"><input type="checkbox" value="${c.key}"><span>${c.title} · 原有 ${format(c,c.before)}<br>改为 ${format(c,c.value)}</span></label>`).join('')}
-      ${!list.length?'<p>没有可补充的新资料。可尝试复制包含价格、地址的整段分享。</p>':''}
+      ${summary}
+      ${!list.length?'<p>已识别的资料与这家门店一致，无需重复保存。</p>':''}
+      <details><summary>查看粘贴原文</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.text)}</p></details>
+      ${missing?'<small>未识别项不会覆盖原值。可展开原文核对。</small>':''}
       <p class="sub">保留我的分类、评价、食记、照片和原定位。地址变更后请核对地图位置。</p>
       ${btn('dpAgain','重新粘贴','accent full')}`,
-      btn('dpBack',exact.length?'返回':'换门店')+(list.length?btn('dpSave',k<0?'确认添加':'确认补全','solid'):''));
+      btn('dpBack',exact.length?'返回':'换门店')+(list.length?btn('dpSave',k<0?'确认添加':'确认补全','solid'):btn('dpExisting','查看该门店','solid')));
     on('dpBack',()=>exact.length?back():doors(shop));on('dpAgain',()=>input());
-    if(!list.length)return;
+    if(!list.length)return on('dpExisting',()=>detail(shop,k));
     const save=$('#dpSave');
     const selected=()=>new Set([...dialog.querySelectorAll('.dpDiff input:checked')].map(x=>x.value));
     const refresh=()=>{

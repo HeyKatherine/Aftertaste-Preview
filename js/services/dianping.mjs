@@ -53,16 +53,21 @@ const streetPattern=/路|街|大道|巷|号|层|楼|广场|中心|商场|[0-9]F/
 export function parseShare(raw) {
   const clean=raw.replace(/\\([:/])/g,'$1').replace(/\\[ \t]*(?=\r?$)/gm,'').replace(/&amp;/g,'&').trim();
   const urls=[...new Set((clean.match(linkPattern)||[]).map(v=>dpURL(v.replace(/[.!?]+$/,''))).filter(Boolean))];
-  const parts=clean.replace(linkPattern,'').split(/[,，\r\n]+/).map(s=>s.trim()).filter(Boolean);
+  // Phone shares may put the rating and price together, including on the title line.
+  const parts=clean.replace(linkPattern,'').replace(/[\u200b\ufeff\ufe0f]/g,'')
+    .replace(/([★☆⭐✮½]+|[0-5](?:\.\d+)?分)\s*[·|丨/｜]?\s*(?=人均|[¥￥])/g,'$1,')
+    .replace(/([^★☆⭐✮½\s,，])\s*([★☆⭐✮]{2,}[½]?)(?=\s*[,，\r\n]|$)/g,'$1,$2')
+    .split(/[,，\r\n\t]+/).map(s=>s.trim()).filter(Boolean);
   const first=parts.shift()||'';
   const title=first.match(/【([^】]+)】/)?.[1]||(/^(分享|打开|点击|复制|来自|大众点评)/.test(first)?'':first);
   const [name,branch]=splitName(title);
   const info={name,branch,city:'',district:'',street:'',subcategory:'',price:'',stars:'',urls,url:urls[0]||''};
   const rest=[];
   for (const s of parts) {
-    const price=s.match(pricePattern)||s.match(/^(?:人均[:：]?\s*[¥￥]?|[¥￥])\s*(\d+(?:\.\d+)?)$/);
+    const metric=s.replace(/\s+/g,'').replace(/[０-９．]/g,c=>c.normalize('NFKC'));
+    const price=metric.match(pricePattern)||metric.match(/^(?:人均[:：]?\s*[¥￥]?|[¥￥])\s*(\d+(?:\.\d+)?)$/);
     if (price) info.price=price[1];
-    else if (/^(?:评分[:：]?)?(?:[★☆⭐½✮]{1,6}|[0-5](?:\.\d+)?分?)$/.test(s)) info.stars=s;
+    else if (/^(?:(?:点评)?评分[:：]?)?(?:[★☆⭐½✮]{1,6}|[0-5](?:\.\d+)?分?)$/.test(metric)) info.stars=metric.replace(/^(?:点评)?评分[:：]?/,'');
     else if (/^(?:地址|位置)[:：]/.test(s)) info.street=s.slice(3).trim();
     else if (/^商圈[:：]/.test(s)) info.district=s.slice(3).trim();
     else if (/^(?:分类|菜系)[:：]/.test(s)) info.subcategory=s.slice(3).trim();
