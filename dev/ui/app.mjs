@@ -1,11 +1,11 @@
-import {identify,supplement,shareDefaults,branchFacts} from './supplement.mjs?v=7g';
+import {identify,supplement,shareDefaults} from './supplement.mjs?v=7h';
 import {separateBranchNotes} from '../../js/data/migration.mjs?v=7b';
 import {loadTrial,createTrial,updateTrial,trialPhoto,trialKeys} from '../../js/data/trial.mjs?v=6';
 import {upgrade} from './upgrade.mjs?v=7b';
 import {createMap,guangzhou} from './map.mjs?v=6b';
-import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs?v=7c';
+import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs?v=7h';
 import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
-import {collect} from './collect.mjs?v=7g';
+import {collect} from './collect.mjs?v=7h';
 import {parseShare,categoryFor,dpURL} from '../../js/services/dianping.mjs?v=7f';
 import {configure,configured,search,publicPlaces} from '../../js/services/places.mjs';
 import { label, modes, matches, sorts, searchLibrary, recorded, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs';
@@ -233,7 +233,7 @@ function singlePlace({shop:r,address:a,index:k,meters,price},count){
   const photos=(r.photos||[]).map((id,i)=>button(image(id),'photo:'+r.id+':'+i,'','aria-label="查看照片 '+(i+1)+'"')).join('');
   const info=drawer.expanded?`<div class="placeBody">
     ${photos?'<div class="stripPhotos">'+photos+'</div>':''}
-    <div class="row"><div class="grow">${name}<small>${esc([cost({pricePerPerson:price}),ratingText(r,a)].filter(Boolean).join(' · '))}</small></div>${mark(label(r))}</div>
+    <div class="row"><div class="grow">${name}<small>${esc([cost({pricePerPerson:price}),ratingText(r)].filter(Boolean).join(' · '))}</small></div>${mark(label(r))}</div>
     ${r.notes?'<p>'+esc(r.notes)+'</p>':''}
     <div class="wrap">${(r.dishes||[]).map(t=>'<span class="badge">'+esc(t)+'</span>').join('')}</div>
     <div class="where"><b>${esc(a.name||'门店地址')}</b><small>${esc([a.city,a.district,a.street].filter(Boolean).join(' · ')||'已标记位置')}</small></div></div>`:
@@ -481,7 +481,7 @@ function filters(keep=false){
   const f=draftFilters,lib=adjusting&&libraryDeck;
   const unique=a=>[...new Set(a.filter(Boolean))];
   const subs=unique(shops.filter(r=>!f.categories.length||f.categories.includes(r.cuisine))
-    .flatMap(r=>[r.subcategory,...r.addresses.map(a=>a.subcategory)]));
+    .map(r=>r.subcategory));
   f.subcategories=f.subcategories.filter(v=>subs.includes(v));
   const groups=[['分类',model.categories],['细分类',subs],['评价',Constants.RATINGS.slice(0,3)],
     ['城市',unique(shops.flatMap(r=>r.addresses.map(a=>a.city)))],['用餐场景',unique([...Constants.SCENES,...shops.flatMap(r=>r.scene||[])])]];
@@ -621,7 +621,7 @@ function visitInfo(r){
   return [r.visitCount?'去过 '+r.visitCount+' 次':'去过',r.lastVisitAt?'最近 '+r.lastVisitAt:'日期不详'].join(' · ');
 }
 function libraryCard(r,reason,index,act='detail:'+r.id,address=preferredAddress(r)){
-  const text=[cost(address?.pricePerPerson?address:r),reason||r.notes||r.dishes?.join('、')||r.subcategory].filter(Boolean).join(' · ');
+  const text=[cost(r),reason||r.notes||r.dishes?.join('、')||r.subcategory].filter(Boolean).join(' · ');
   return button(`<i>${String(index+1).padStart(2,'0')}</i>${cover(r)}
     <span class="grow"><span class="entryName"><strong class="cut">${esc(r.name)}</strong><small>${esc(r.cuisine||'')}</small></span>
     ${text?'<span class="cut excerpt">'+esc(text)+'</span>':''}</span>${mark(label(r))}`,act,'entry');
@@ -749,6 +749,8 @@ function edit(r,album=false){
     <div class="row"><label class="grow">分类<select id="editCategory"><option value="">待分类</option>
     ${model.categories.map(c=>'<option '+(r.cuisine===c?'selected':'')+'>'+esc(c)+'</option>').join('')}</select></label>
     <label class="grow">人均 ¥<input id="editPrice" type="number" min="0" step="0.01" value="${esc(r.pricePerPerson??'')}"></label></div>
+    <div class="row">${field('editStars','点评评分',r.dianpingRating)}${field('editSub','点评分类',r.subcategory)}</div>
+    ${r.addresses.length>1?'<small>人均、点评评分和分类由全部门店共用。</small>':''}
     ${r.status==='visited'?'<label>个人评价'+ratingField(r)+'</label>':''}
     ${field('dishes','推荐菜 · 逗号分隔',(r.dishes||[]).join('，'))}
     ${field('tags','标签 · 逗号分隔',(r.tags||[]).join('，'))}
@@ -790,6 +792,7 @@ async function saveEdit(r){
   const current=draft;
   const next=current.album?{...r,photos:[...current.ids],coverId:current.cover||null}:{...r,name,notes:$('#note').value.trim(),tags:terms('#tags'),dishes:terms('#dishes'),
     photos:[...draft.ids],coverId:draft.cover||null,cuisine:$('#editCategory').value,
+    dianpingRating:$('#editStars').value.trim(),subcategory:$('#editSub').value.trim(),
     pricePerPerson:$('#editPrice').value===''?null:Number($('#editPrice').value),
     scene:Array.from(dialog.querySelectorAll('[name=scene]:checked'),e=>e.value)};
   if(!current.album&&$('#rating'))next.myRating=$('#rating').selectedIndex?$('#rating').value:'';
@@ -859,25 +862,17 @@ function render() {
 
 function preferredAddress(r){
   return r.addresses.find(a=>a.id!=null&&a.id===r.lastSupplementId)||nearby(r)[0]||
-    r.addresses.find(a=>a.dianpingRating||a.pricePerPerson)||r.addresses[0];
+    r.addresses[0];
 }
-function ratingText(r,address){
-  const rating=address?.dianpingRating||r.dianpingRating;
-  return rating?'点评 '+rating+(r.addresses.length>1&&!address?.dianpingRating?'（共用）':''):'';
-}
-function dpFacts(r,address){
-  const a=branchFacts(r,address);
-  return [ratingText(r,address),cost(a),a?.subcategory].filter(Boolean).join(' · ');
+function ratingText(r){
+  return r.dianpingRating?'点评 '+r.dianpingRating:'';
 }
 function updateBranch(r,k){
   const a=r.addresses[k],multi=r.addresses.length>1;
   recordView.key=a?.id;
-  const facts=branchFacts(r,a);
   const addr=a&&[a.city,a.district,a.street].filter(Boolean).join(' · ');
   const title=a?(multi?(a.name||a.street||'门店'):(addr||a.name||'门店位置')):'补充门店地址';
-  const info=a?[multi&&addr!==title&&addr,!a.location?'待定位':state.origin?'距'+reference()+' '+fmt(distance(a)):'',
-    facts.subcategory].filter(Boolean).join(' · '):'';
-  $('#profileFacts').textContent=[r.cuisine,cost(facts),ratingText(r,a)].filter(Boolean).join(' · ');
+  const info=a?[multi&&addr!==title&&addr,!a.location?'待定位':state.origin?'距'+reference()+' '+fmt(distance(a)):''].filter(Boolean).join(' · '):'';
   const id=r.id+':'+k;
   $('#branchSlot').innerHTML=button(icon('pin',20)+`<span class="grow">${esc(title)}<small>${esc(info)}</small></span>`+
     (multi?`<span>${r.addresses.length} 家</span>`+icon('down',15):icon('next',15)),
@@ -892,7 +887,7 @@ function branches(r){
   const popup=$('#branches');
   const rows=r.addresses.map((a,k)=>({a,k,d:distance(a)})).sort((x,y)=>(x.d??Infinity)-(y.d??Infinity));
   popup.innerHTML=`<div class="sheet-head row between"><h2>选择门店</h2>${button('关闭','closeBranches')}</div>
-    <div class="content">${rows.map(({a,k,d})=>button(`<span class="grow">${esc(a.name||a.street||'门店')}<small>${esc([a.city,a.district,a.street,dpFacts(r,a)].filter(Boolean).join(' · '))}</small></span>`+
+    <div class="content">${rows.map(({a,k,d})=>button(`<span class="grow">${esc(a.name||a.street||'门店')}<small>${esc([a.city,a.district,a.street].filter(Boolean).join(' · '))}</small></span>`+
       (fmt(d)||(!a.location?'待定位':''))+(a.id===recordView.key?icon('check'):''),'chooseBranch:'+r.id+':'+k,'branchLine full '+(a.id===recordView.key?'chosen':''))).join('')}</div>
     <footer>${button('管理门店','manage:'+r.id,'solid full')}</footer>`;
   popup.showModal();
@@ -921,7 +916,7 @@ function detail(r,index){
   sheet('餐厅档案',`<article class="pass">
     <div class="lineCode row between"><span>NO. ${esc(String(r.id).padStart(3,'0'))}</span><i></i></div>
     ${gallery?`<div class="film"><div class="gallery">${gallery}</div>${photos.length>1?'<span id="pageNum"></span>':''}</div>`:`<div class="bigDish">${cover(r)}</div>`}
-    <div class="row between passName"><div class="grow"><h1>${esc(r.name)}</h1><small id="profileFacts"></small></div>${mark(label(r))}</div>
+    <div class="row between passName"><div class="grow"><h1>${esc(r.name)}</h1><small id="profileFacts">${esc([...new Set([r.cuisine,r.subcategory,cost(r),ratingText(r)].filter(Boolean))].join(' · '))}</small></div>${mark(label(r))}</div>
     <section id="branchSlot"></section>
     ${r.notes||tags.length?`<section class="memo">${r.notes?'<h3>'+(wish?'收藏理由':'我的食记')+'</h3>':''}
     ${r.notes?'<p>'+esc(r.notes)+'</p>':''}<div class="wrap">${tags.map(t=>'<span class="badge">'+esc(t)+'</span>').join('')}</div></section>`:''}
@@ -962,7 +957,7 @@ function addMenu(){
 function manage(r){
   sheet('管理门店',`<h2>${esc(r.name)}</h2><p class="sub">共 ${r.addresses.length} 家 · 评价、照片和笔记共享</p>`+
     r.addresses.map((a,i)=>`<section class="journalNote"><b>${esc(a.name||a.street||'门店')}</b>
-     <p>${esc([a.city,a.district,a.street].filter(Boolean).join(' · '))}</p><small>${esc(dpFacts(r,a))}</small>
+     <p>${esc([a.city,a.district,a.street].filter(Boolean).join(' · '))}</p>
      <div class="row between">${button('编辑','editAddr:'+r.id+':'+i,'light')}
      ${button(a.location?'校正位置':'补定位','pinAddress:'+r.id+':'+i,'accent')}
      ${button('移除','removeAddr:'+r.id+':'+i,'sub')}</div></section>`).join(''),

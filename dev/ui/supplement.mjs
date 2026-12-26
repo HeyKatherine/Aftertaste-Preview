@@ -9,20 +9,31 @@ const label=a=>[a.name,a.city,a.street].filter(Boolean).join(' · ')||'未命名
 const fields={name:'分店名',city:'城市',district:'商圈',street:'地址',pricePerPerson:'人均',subcategory:'点评分类',dianpingRating:'点评评分',url:'点评链接'};
 const present=v=>v!=null&&v!=='';
 const sharedKeys=['pricePerPerson','dianpingRating','subcategory'];
-// Keep location and identity off the brand. Old copies may have only a branch value.
+// Upgrade earlier copies without losing conflicting historical values.
 export function shareDefaults(shop){
+  if(!shop.addresses.some(a=>sharedKeys.some(key=>key in a)))return shop;
   const last=shop.addresses.find(a=>a.id!=null&&a.id===shop.lastSupplementId);
-  const defaults={};
+  const next={...shop};
   for(const key of sharedKeys){
-    if(present(shop[key]))continue;
-    const values=new Set(shop.addresses.map(a=>a[key]).filter(present));
-    if(present(last?.[key]))defaults[key]=last[key];
-    else if(values.size===1)defaults[key]=values.values().next().value;
+    const values=shop.addresses.map(a=>a[key]).filter(present);
+    if(present(last?.[key]))next[key]=last[key];
+    else if(!present(shop[key])&&values.length)next[key]=values[0];
   }
-  return Object.keys(defaults).length?{...shop,...defaults}:shop;
+  const history=[];
+  next.addresses=shop.addresses.map(a=>{
+    const address={...a},original={id:a.id};
+    for(const key of sharedKeys){
+      if(present(a[key]))original[key]=a[key];
+      delete address[key];
+    }
+    if(Object.keys(original).length>1)history.push(original);
+    return address;
+  });
+  if(history.length)next.oldBranchFacts={brand:Object.fromEntries(sharedKeys.map(key=>[key,shop[key]])),history};
+  return next;
 }
-export function branchFacts(shop,a){
-  return Object.fromEntries(sharedKeys.map(key=>[key,present(a?.[key])?a[key]:shop[key]]));
+function valueOf(shop,address,key){
+  return sharedKeys.includes(key)?shop[key]:address?.[key];
 }
 export function identify(text,shops){
   const f=parseShare(text);
@@ -52,8 +63,7 @@ export function changes(shop,k,entry){
     if(!present(value))continue;
     if(key==='pricePerPerson'&&!Number.isFinite(value))continue;
     if(key==='url'&&old.url&&sameLink(old,entry))continue;
-    const shared=sharedKeys.includes(key);
-    const before=present(old[key])?old[key]:shared&&shop.addresses.length===1&&k===0?shop[key]:null;
+    const before=valueOf(shop,old,key);
     if(key==='name'&&old.name)continue;
     if(present(before)&&String(before).trim()===String(value).trim())continue;
     list.push({key,title,value,before,conflict:present(before)});
@@ -62,20 +72,19 @@ export function changes(shop,k,entry){
 }
 
 export function applyChanges(shop,k,entry,accepted,newId){
-  const next=structuredClone(shop);
+  const next=structuredClone(shareDefaults(shop));
   if(k===-1)next.addresses.push({id:newId,name:'',city:'',district:'',street:'',location:null,links:[]});
   const index=k===-1?next.addresses.length-1:k;
   const a=next.addresses[index];
   if(!a||shop.addresses.some((other,i)=>i!==index&&sameLink(other,entry)))throw Error('该链接已属于另一家门店。');
-  for(const c of changes(shop,k,entry)){
+  for(const c of changes(next,k,entry)){
     if(c.conflict&&!accepted.has(c.key))continue;
-    a[c.key]=c.value;
+    if(sharedKeys.includes(c.key))next[c.key]=c.value;
+    else a[c.key]=c.value;
     if(c.key==='url')a.dianpingId=entry.dianpingId||null;
-    if(sharedKeys.includes(c.key)&&(!present(next[c.key])||next.addresses.length===1||
-      (c.conflict&&c.before===next[c.key])))next[c.key]=c.value;
   }
   next.lastSupplementId=a.id;
-  return {next:shareDefaults(next),index};
+  return {next,index};
 }
 export function supplement(ctx,target,text='',preferred){
   const {shops,dialog,sheet,esc,detail,openCollect,replaceShop}=ctx;
@@ -152,14 +161,13 @@ export function supplement(ctx,target,text='',preferred){
     const other=['dianpingRating','pricePerPerson','subcategory','district'].filter(key=>!list.some(c=>c.key===key));
     const missing=other.some(key=>!present(entry[key]));
     const summary=other.map(key=>{
-      const old=sharedKeys.includes(key)?branchFacts(shop,shop.addresses[k])[key]:shop.addresses[k]?.[key];
+      const old=valueOf(shop,shop.addresses[k],key);
       const value=present(entry[key])?entry[key]:old;
-      const inherited=present(old)&&!present(shop.addresses[k]?.[key]);
-      const status=inherited?'品牌共用':present(entry[key])?'已一致':present(old)?'未识别 · 保留原值':'未识别';
+      const status=present(entry[key])?'已一致':present(old)?'未识别 · 保留原值':'未识别';
       return `<div class="dpField"><b>${fields[key]}</b><div>${present(value)?format({key},value)+' · ':''}<small>${status}</small></div></div>`;
     }).join('');
     sheet('核对补全资料',source()+`<small>保存到${exact.length?' · 点评链接匹配':''}</small><h2>${esc(shop.name)}</h2><p>${esc(desc)}</p>${warning}
-      ${shop.addresses.length+(k<0?1:0)>1?'<p class="sub">人均、点评评分和分类可供其他门店共用。各店已有的独立资料优先，地址和链接仅属于当前门店。</p>':''}
+      ${shop.addresses.length+(k<0?1:0)>1?'<p class="sub">人均、点评评分和点评分类更新整个品牌。地址、商圈和链接只更新所选门店。</p>':''}
       ${added.length?'<h3>补充 '+added.length+' 项</h3>':''}
       ${added.map(c=>`<div class="dpField"><b>${c.title}</b><div>${format(c,c.value)}</div></div>`).join('')}
       ${conflicts.length?'<h3>有差异 · 勾选才更新</h3>':''}
@@ -190,12 +198,12 @@ export function supplement(ctx,target,text='',preferred){
       const saved=await ctx.readSaved(shop.id).catch(()=>null);
       const stored=saved?.addresses.find(a=>a.id===next.addresses[index].id);
       const applied=list.filter(c=>!c.conflict||accepted.has(c.key));
-      if(!stored||applied.some(c=>stored[c.key]!==c.value)){
+      if(!stored||applied.some(c=>valueOf(saved,stored,c.key)!==c.value)){
         sheet('未能核实保存结果','<p>请刷新页面核对门店资料，避免重复添加。</p>');
         return;
       }
       const kept=conflicts.filter(c=>!accepted.has(c.key));
-      const receipt=applied.map(c=>'<div class="dpField"><b>'+c.title+'</b><div>'+format(c,stored[c.key])+'</div></div>').join('')+
+      const receipt=applied.map(c=>'<div class="dpField"><b>'+c.title+'</b><div>'+format(c,valueOf(saved,stored,c.key))+'</div></div>').join('')+
         kept.map(c=>'<p class="sub">未勾选，保留原'+c.title+' '+format(c,c.before)+'</p>').join('');
       sheet(k<0?'已添加门店':'已补全资料',`<h2>${esc(next.name)}</h2><p>${esc(label(stored))}</p>${receipt}`+
         btn('dpDone','完成','accent full'),btn('dpUndo','撤销')+btn('dpView','查看档案','solid'));

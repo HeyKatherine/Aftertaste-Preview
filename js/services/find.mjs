@@ -12,7 +12,7 @@ export function distanceFrom(origin,point){
   return 12742000*Math.asin(Math.sqrt(Math.min(1,d)));
 }
 
-// City, subcategory, price and distance must match on the SAME branch.
+// Category and price belong to the brand. City and distance belong to the same address.
 export function findRows(shops,{origin,radius,find,filters:f,includeUnlocated=false}){
   const rows=[];
   for(const shop of shops){
@@ -23,8 +23,8 @@ export function findRows(shops,{origin,radius,find,filters:f,includeUnlocated=fa
     const branches=[];
     const allowMissing=includeUnlocated&&(!origin||!radius);
     shop.addresses.forEach((a,index)=>{
-      if((!allowMissing&&!validLocation(a.location))||!accepts(f.cities,a.city)||!accepts(f.subcategories,a.subcategory||shop.subcategory))return;
-      const price=a.pricePerPerson??shop.pricePerPerson;
+      if((!allowMissing&&!validLocation(a.location))||!accepts(f.cities,a.city)||!accepts(f.subcategories,shop.subcategory))return;
+      const price=shop.pricePerPerson;
       if((f.min!==''||f.max!=='')&&(price==null||f.min!==''&&price<Number(f.min)||f.max!==''&&price>Number(f.max)))return;
       const meters=distanceFrom(origin,a.location);
       if(meters!=null&&radius&&meters>radius)return;

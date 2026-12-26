@@ -11,7 +11,7 @@ export function collect(ctx,target,editing,raw=''){
   const mapReady=configured();
   const footer=button('存入想去','submit','solid');
   sheet(editing?'编辑门店':target?'添加分店 · '+esc(target.name):'收藏餐厅',`
-    ${target?'<p class="sub">门店独立保存地址、定位和链接，共享餐厅评价与照片。</p>':''}
+    ${target?'<p class="sub">门店独立保存地址、定位和链接，人均、点评评分和分类请在餐厅档案中统一编辑。</p>':''}
     <div class="shareBox" ${ctx.manual?'hidden':''}><textarea rows="2" id="share" placeholder="长按粘贴整段大众点评分享，或直接填店名"></textarea>
     <div class="row between">${button('粘贴分享','paste','accent')}${target?'':button('试试示例','example','sub')}</div>
     </div><div id="links"></div><label>点评链接（可选）<input id="storeURL" type="url" placeholder="可直接粘贴整段分享"></label><div id="lookupState" aria-live="polite"></div><div id="problem" role="status"></div>
@@ -184,6 +184,10 @@ export function collect(ctx,target,editing,raw=''){
       notes:val('newNote'),addresses:[],addedAt:Utils.todayISO(),tags:[],scene:[],links:[],photos:[],dishes:val('newDishes').split(/[,，、]/).map(x=>x.trim()).filter(Boolean),visitCount:0,lastVisitAt:null,
     };
     const a=entry(),poi=options[current];
+    for(const key of ['pricePerPerson','subcategory','dianpingRating']){
+      if(!editing&&a[key]&&!r[key])r[key]=a[key];
+      delete a[key];
+    }
     a.city=Utils.shortCityName(a.city);
     if(editing&&!a.name&&!a.street&&!a.url&&!poi&&!point)return message('请保留地址或分店名称。');
     if(poi){
@@ -205,7 +209,6 @@ export function collect(ctx,target,editing,raw=''){
     for(const i of chosen)combine(r.addresses,options[i]);
     if(old&&index==null&&!chosen.size&&!target){invalidate();return commit(old);}
     if(old&&index==null&&!chosen.size)return message('请选择分店、填写地址或粘贴分店链接。');
-    r.subcategory ||= f.subcategory;r.pricePerPerson ||= a.pricePerPerson;
     if(!$('#rememberLine').hidden&&$('#remember').checked)model.rules={...model.rules,[f.subcategory]:val('category')};
     invalidate();
     commit(r,index);
@@ -293,13 +296,10 @@ export function collect(ctx,target,editing,raw=''){
     $('#name').value=target.name;
     $('#city').value=editing ? editing.city||inferCity({...editing,branch:editing.name||'',street:editing.street||'',district:editing.district||'',url:editing.url},shops) : target.addresses.find(a=>a.city)?.city||'';
     $('#category').value=target.cuisine;
-    for(const [field,value] of [['price',target.pricePerPerson],['stars',target.dianpingRating],['subcategory',target.subcategory]]){
-      if(value)$('#'+field).placeholder='共用 '+value;
-    }
+    for(const id of ['price','stars','subcategory','category'])$('#'+id).closest('label').hidden=true;
     if(editing){
       $('#branch').value=editing.name||'';$('#district').value=editing.district||'';
-      $('#street').value=editing.street||'';$('#price').value=editing.pricePerPerson||'';
-      $('#stars').value=editing.dianpingRating||'';$('#subcategory').value=editing.subcategory||'';
+      $('#street').value=editing.street||'';
     }
     update();
     if(mapReady&&!editing&&val('city'))timer=setTimeout(()=>lookup(),300);
