@@ -519,3 +519,15 @@ dialog.record{--stock:#fffbef;--paper:#ffe27c;--ink:#24231d;--sub:#665e50;--card
 .record .passName .grow small:empty{display:none}
 .record .lineCode span{max-width:65%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 @media(max-width:360px){.record>footer{padding-inline:10px}.record>footer .dp{padding-inline:10px}.record>footer .solid{padding-inline:9px}.record .passName h1{font-size:23px}}
+.library .search:has([data-act=supplement]){padding-block:4px}
+.library .search input{min-width:0;min-height:38px}
+.library .search [data-act=supplement]{flex:none;font-size:13px;padding:5px 6px}
+.dpSource{background:var(--soft);border-radius:16px;padding:14px;margin:6px 0 18px}
+.dpSource small,.dpField span,.dpDiff span,#clip button{overflow-wrap:anywhere;min-width:0}
+.dpOption{display:grid;justify-items:start;gap:4px}
+.dpOption small{font-weight:400}
+.dpField,label.dpDiff{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}
+.dpField b{min-width:64px}
+.dpField+h3{margin-top:18px}
+.dpDiff input{flex:none;width:21px;height:21px;accent-color:#ad492a}
+.dpField>div{min-width:0;overflow-wrap:anywhere}.dpField summary{cursor:pointer;color:var(--coral)}

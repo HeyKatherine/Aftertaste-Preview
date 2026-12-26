@@ -1,3 +1,4 @@
+import {identify,supplement} from './supplement.mjs?v=7d';
 import {separateBranchNotes} from '../../js/data/migration.mjs?v=7b';
 import {loadTrial,createTrial,updateTrial,trialPhoto,trialKeys} from '../../js/data/trial.mjs?v=6';
 import {upgrade} from './upgrade.mjs?v=7b';
@@ -612,7 +613,7 @@ function route(r,k){
 }
 function library() {
   return brand()+`<header><h1>我的食单</h1><small>${shops.length} 家餐厅 · ${shops.reduce((n,r)=>n+r.addresses.length,0)} 个地址</small></header>
-    <div id="clip"></div><div class="search">${icon('search')}<input type="search" id="query" aria-label="搜索餐厅" placeholder="搜店名、菜品、标签、地址或备注" value="${esc(state.query)}"></div>
+    <div id="clip"></div><div class="search">${icon('search')}<input type="search" id="query" aria-label="搜索餐厅" placeholder="搜店名、菜品、标签、地址或备注" value="${esc(state.query)}">${button('点评补全','supplement','accent pill')}</div>
     ${chips(modes,state.library,'library')}<div id="results"></div>`;
 }
 function visitInfo(r){
@@ -887,6 +888,7 @@ function optionsSheet(r,k){
   const a=r.addresses[k];
   const item=(text,act)=>button(text,act+':'+r.id,'choice light');
   sheet('餐厅管理',`<h2>${esc(r.name)}</h2>
+    ${button('从大众点评补充资料','supplement:'+r.id+':'+k,'choice light')}
     ${item('管理门店 · '+r.addresses.length,'manage')}
     ${item('＋ 添加门店','address')}
     ${a?.location?button('以「'+esc(a.name||a.street||r.name)+'」为参考点','useAddress:'+r.id+':'+k,'choice light'):''}
@@ -983,18 +985,34 @@ function preferences(){
     <p class="sub">系统可能请求读取权限。只提示识别到的点评链接，不自动收藏。</p>`,
     button('保存设置','configure','solid'));
 }
+function startSupplement(shop,text='',index){
+  supplement({shops,dialog,sheet,esc,detail,openCollect,replaceShop},shop,text,index);
+}
 let lastClip='';
 async function clipboardHint(){
-  if(!model.auto||!navigator.clipboard?.readText)return;
+  const hint=$('#clip');
+  if(!hint||dialog.open||!model.auto||!navigator.clipboard?.readText)return;
   try{
     const text=await navigator.clipboard.readText();
-    if(text===lastClip||!parseShare(text).url||!$('#clip')||dialog.open)return;
+    if(!hint.isConnected||dialog.open||!model.auto||text===lastClip)return;
+    hint.replaceChildren();
+    if(!parseShare(text).url)return;
     lastClip=text;
-    const hint=$('#clip');
-    hint.innerHTML='<button class="full on">发现点评分享 · 核对并收藏</button>';
-    hint.firstChild.onclick=()=>openCollect(null,null,text);
-  }catch{if($('#clip'))$('#clip').textContent='可在「添加」中手动粘贴点评分享';}
+    const {exact,likely,f}=identify(text,shops);
+    const hits=exact.length?exact:likely;
+    const name=hits.length===1?hits[0].shop.name:f.name;
+    hint.innerHTML='<div class="row"><button class="grow on">'+esc(name||'发现点评分享')+' · 核对资料</button><button class="sub">忽略</button></div>';
+    hint.querySelector('.grow').onclick=()=>{hint.replaceChildren();startSupplement(null,text)};
+    hint.querySelector('.sub').onclick=()=>hint.replaceChildren();
+  }catch{/* The manual entry remains available without clipboard permission. */}
 }
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)clipboardHint()});
+main.addEventListener('paste',event=>{
+  if(event.target.id!=='query')return;
+  const text=event.clipboardData?.getData('text/plain')||'';
+  if(!parseShare(text).url)return;
+  event.preventDefault();startSupplement(null,text);
+});
 function categories(){
   sheet('分类管理',`<p class="sub">修改名称会同步到餐厅。输入已有名称可合并分类。</p>
     <div class="categoryGrid">${model.categories.map((c,i)=>button(cover({cuisine:c})+'<b>'+esc(c)+'</b><small>'+shops.filter(r=>r.cuisine===c).length+' 家</small>','category:'+i,'light')).join('')}</div>
@@ -1050,6 +1068,7 @@ const actions={
   clear:()=>{state.find='全部';state.filters=blankFilters();state.radius=0;view=null;render();},
   apply:applyFilters,
   draw,reshuffle,returnTicket:showCard,next:()=>stepCard(1),prev:()=>stepCard(-1),
+  supplement:(id,k,r)=>startSupplement(r,'',k),
   detail:(id,k,r)=>detail(r,k),
   options:(id,k,r)=>optionsSheet(r,k),
   branches:(id,k,r)=>branches(r),
