@@ -43,7 +43,7 @@ export function collect(ctx,target,editing,raw=''){
     $('[data-act="clearPoint"]').hidden=true;
     $('[data-act="manualPoint"]').textContent='地图选点';
   }
-  let generation=0,timer,options=[],chosen=new Set(),current=-1,more=false,page=0,busy=false;
+  let returned=0,generation=0,timer,options=[],chosen=new Set(),current=-1,more=false,page=0,busy=false;
   let link=editing?.url||'',selected=target?.id,locked=false;
   $('#storeURL').value=link;
   const live=()=>panel.isConnected && $('dialog').open;
@@ -52,7 +52,7 @@ export function collect(ctx,target,editing,raw=''){
   const entry=()=>fromShare({...fields(),url:link});
   const targetRow=()=>shops.find(r=>r.id===selected);
   function invalidate(){
-    generation++;clearTimeout(timer);options=[];chosen.clear();current=-1;more=false;page=0;busy=false;
+    generation++;returned=0;clearTimeout(timer);options=[];chosen.clear();current=-1;more=false;page=0;busy=false;
     resetPoint();$('#candidates').replaceChildren();
     $('#lookupState').textContent='';
   }
@@ -136,7 +136,8 @@ export function collect(ctx,target,editing,raw=''){
       rows.join('')+(more?button('加载更多','more','light full'):'')+
       (!visible.length?'<p>没有找到其他同城门店，可调整店名、城市或先保存。</p>':'');
     const available=options.filter(a=>!knownBranch(existing,a,val('name'))&&a!==options[current]&&!sameAddress(a,entry())).length;
-    $('#lookupState').innerHTML=button((current>=0?'已匹配本店':'核对定位')+(available?' · '+esc(val('city'))+'另有 '+available+' 家候选 · 查看并添加 ↓':' · 未发现其他分店 ↓'),'jump','on full');
+    const reason=!returned?'高德未返回地点，请核对城市和店名':!options.length?'高德返回的地点未匹配品牌或城市，请尝试品牌简称':'仅有本店或已收藏门店';
+    $('#lookupState').innerHTML=button((current>=0?'已匹配本店':'核对定位')+(available?' · '+esc(val('city'))+'另有 '+available+' 家候选 · 查看并添加 ↓':' · '+reason+(more?'，可加载更多':'')+' ↓'),'jump','on full');
     update();
   }
   async function lookup(next=false){
@@ -159,6 +160,7 @@ export function collect(ctx,target,editing,raw=''){
       if(!live()||run!==generation)return;
       const results=[...(shop.value?.rows||[]),...(brand.value?.rows||[])];
       if(brand.status==='rejected'&&!results.length) throw brand.reason;
+      returned+=results.length;
       if(brand.status==='fulfilled')page++;
       more=!!brand.value?.more;
       for(const p of results){
@@ -168,7 +170,10 @@ export function collect(ctx,target,editing,raw=''){
       const hits=options.filter(a=>exactMatch(entry(),a));
       if(!point&&!next&&hits.length===1&&!targetRow()?.addresses.some(b=>b!==editing&&b.location&&sameAddress(b,hits[0])))current=options.indexOf(hits[0]);
       list();
-      if(brand.status==='rejected')message('同城搜索失败，可重试。');
+      if(brand.status==='rejected'){
+        $('#lookupState').textContent='同品牌查询未完成';
+        message(brand.reason.message);
+      }else if(shop.status==='rejected')message('本店定位查询失败 · '+shop.reason.message);
     }catch(error){
       if(!live()||run!==generation)return;
       if(options.length)list();else $('#candidates').replaceChildren();
@@ -330,18 +335,20 @@ export function branchSearch({sheet,button,esc,manage,replaceShop},shop){
   const hits=$('#branchHits'),status=$('#branchStatus'),add=$('[data-act="addBranches"]');
   const query=$('#brandQuery'),cityField=$('#branchCity');
   query.value=shop.name;cityField.value=city;
-  let rows=[],selected=new Set(),page=0,more=false,run=0,busy=false,skipped=0;
+  let rows=[],selected=new Set(),page=0,more=false,run=0,busy=false,skipped=0,total=0,filtered=0;
   function refresh(){
     add.disabled=busy||!selected.size;
     add.textContent=selected.size?'添加 '+selected.size+' 家':'添加门店';
   }
   function reset(){
-    run++;page=0;more=false;busy=false;rows=[];selected.clear();skipped=0;
+    run++;page=0;more=false;busy=false;rows=[];selected.clear();skipped=0;total=0;filtered=0;
     hits.replaceChildren();status.textContent='';refresh();
   }
   function draw(){
-    status.textContent=(rows.length?'找到 '+rows.length+' 家候选':'暂无可添加门店')+
-      (skipped?' · 已排除 '+skipped+' 家已收藏门店':'')+(rows.length?'':'，可调整关键词或城市');
+    status.textContent=!total?'高德未返回地点，请确认城市，或只输入品牌简称。可在「地图和剪贴板」测试配置。':
+      '高德返回 '+total+' 条 · 可添加 '+rows.length+' 家'+
+      (skipped?' · 已收藏 '+skipped+' 家':'')+(filtered?' · 品牌或城市不符 '+filtered+' 条':'')+
+      (more?' · 可加载更多':!rows.length&&filtered?'。试试删去分店名或品类词。':'');
     hits.innerHTML=(rows.length?'<div class="row between">'+button('选全部匹配项','selectMatches','accent')+
       button('清空勾选','clearMatches','sub')+'</div>':'')+
       rows.map((a,i)=>`<div class="poi"><label class="row"><input type="checkbox" data-branch="${i}" ${selected.has(i)?'checked':''}>
@@ -360,9 +367,11 @@ export function branchSearch({sheet,button,esc,manage,replaceShop},shop){
     try{
       const result=await search(brand,local,page+1);
       if(ticket!==run||!hits.isConnected)return;
+      total+=result.rows.length;
       for(const p of result.rows){
         const a=candidate(p,brand,local);
-        if(!a||knownBranch(rows,a,brand))continue;
+        if(!a){filtered++;continue}
+        if(knownBranch(rows,a,brand))continue;
         if(knownBranch(shop.addresses,a,shop.name)){skipped++;continue}
         if(norm(brand)!==norm(shop.name))a.uncertain=true;
         rows.push(a);

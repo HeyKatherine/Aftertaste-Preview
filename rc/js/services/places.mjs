@@ -25,6 +25,23 @@ export function rememberConfig(remember){
   const saved=settings();
   if(saved)configure(saved.key,saved.securityCode,remember);
 }
+// Only display known status codes. Raw SDK responses can contain request credentials.
+export function searchFailure(data){
+  const info=[data?.info,data?.infocode,data?.message,typeof data==='string'?data:''].join(' ');
+  const errors=[
+    [/INVALID_USER_KEY|10001/, 'Key 无效或已过期'],
+    [/USERKEY_PLAT_NOMATCH|10009/, 'Key 类型不匹配，请使用 Web 端（JS API）'],
+    [/INVALID_USER_DOMAIN|10006/, '域名未获授权，请核对高德控制台的域名白名单'],
+    [/INVALID_USER_SCODE|INVALID_USER_SIGNATURE|10008/, '安全验证失败，请核对同一 Key 的安全密钥'],
+    [/SERVICE_NOT_AVAILABLE|10002/, '没有此服务的权限，请核对高德控制台'],
+    [/LIMIT|TOO_FREQUENT|10003|10004/, '已达到调用限制，请稍后再试或检查配额']
+  ];
+  for(const [pattern,hint] of errors){
+    const code=info.match(pattern)?.[0];
+    if(code)return new Error('高德返回 '+code+' · '+hint);
+  }
+  return new Error('高德查询失败，未返回明确原因。请检查网络并测试已保存的配置。');
+}
 function load() {
   if (sdk) return sdk;
   const {key,securityCode}=settings()||{};
@@ -45,13 +62,13 @@ async function request(keyword,city,pageIndex){
   return new Promise((resolve,reject)=>{
     const service=new api.PlaceSearch({pageIndex,pageSize:20,city,citylimit:true});
     service.search(keyword,(status,data)=>{
-      if(status==='no_data')return resolve({rows:[],more:false});
-      if(status!=='complete'||!data?.poiList) return reject(new Error('高德查询失败，请检查网络、Key 与域名设置'));
+      if(status==='no_data'&&(!data?.infocode||String(data.infocode)==='10000'))return resolve({rows:[],more:false});
+      if(status!=='complete'||!Array.isArray(data?.poiList?.pois))return reject(searchFailure(data));
       const rows=data.poiList.pois.map(p=>{
         const lng=Number(p.location?.getLng?.()??p.location?.lng);
         const lat=Number(p.location?.getLat?.()??p.location?.lat);
         return {id:p.id,name:p.name,address:String(p.address||''),district:p.adname||'',
-          city:Utils.shortCityName(p.cityname||p.pname||''),
+          city:Utils.shortCityName(p.cityname||''),
           location:lng>0&&lng<=180&&lat>0&&lat<=90?Utils.gcj02ToWgs84(lng,lat):null};
       });
       resolve({rows,more:rows.length>0 && pageIndex*20<Number(data.poiList.count)});
