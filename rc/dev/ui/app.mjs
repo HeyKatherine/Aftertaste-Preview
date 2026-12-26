@@ -7,7 +7,7 @@ import {createMap,guangzhou} from './map.mjs?v=6b';
 import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs?v=7h';
 import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
 import {collect} from './collect.mjs?v=7h';
-import {parseShare,categoryFor,dpURL} from '../../js/services/dianping.mjs?v=7f';
+import {parseShare,categoryFor,dpURL,dianpingAppURL} from '../../js/services/dianping.mjs?v=7f';
 import {configure,configured,search,publicPlaces} from '../../js/services/places.mjs';
 import { ratingName, locationLabel, label, modes, matches, sorts, searchLibrary, recorded, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs?v=7i';
 
@@ -248,7 +248,7 @@ function singlePlace({shop:r,address:a,index:k,meters,price},count){
   const dp=dpURL(a.url);
   return `<div class="row between spotHead">${button('‹ '+(state.origin&&state.radius?'附近':'共')+' '+count+' 家','nearby')}${button('餐厅档案 ↗','detail:'+r.id+':'+k)}</div>
     ${info}<div class="row spotFoot"><b class="grow">${distanceText}</b>
-    ${drawer.expanded?(dp?'<a class="accent" target="_blank" rel="noopener noreferrer" href="'+esc(dp)+'">查看点评</a>':button('收起 ↓','expandSpot')):button('展开 ↑','expandSpot')}
+    ${drawer.expanded?(dp?appLink('查看点评','accent',dp,dianpingAppURL(dp)):button('收起 ↓','expandSpot')):button('展开 ↑','expandSpot')}
     ${button('去这里 ↗','route:'+r.id+':'+k,'solid pill')}</div>`;
 }
 function refreshDrawer(){
@@ -672,15 +672,43 @@ function showCard(){
     if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy))stepCard(dx<0?1:-1);
   };
 }
+function appLink(label,cls,web,app){
+  const mobile=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)||navigator.maxTouchPoints>1;
+  const attrs=mobile&&app?'href="'+esc(app)+'" data-web="'+esc(web)+'"':'href="'+esc(web)+'" target="_blank"';
+  return '<a class="'+cls+'" rel="noopener noreferrer" '+attrs+'>'+label+'</a>';
+}
+// Keep the native link in the original tap. Never redirect to a browser on return.
+document.addEventListener('click',event=>{
+  const link=event.target.closest('a[data-web]');
+  if(!link||event.defaultPrevented||link.dataset.pending)return;
+  link.dataset.pending='1';
+  const timer=setTimeout(()=>{
+    cleanup();
+    if(!link.isConnected||document.hidden)return;
+    link.href=link.dataset.web;
+    delete link.dataset.web;
+    link.target='_blank';
+    link.textContent=link.textContent==='百度地图'?'百度地图网页版':'网页查看';
+  },1800);
+  function cleanup(){
+    clearTimeout(timer);
+    delete link.dataset.pending;
+    document.removeEventListener('visibilitychange',cleanup);
+    window.removeEventListener('pagehide',cleanup);
+  }
+  document.addEventListener('visibilitychange',cleanup);
+  window.addEventListener('pagehide',cleanup);
+});
 function route(r,k){
   const a=r.addresses[k],{lng,lat}=a.location;
   const name=encodeURIComponent(r.name+' '+(a.name||''));
   const gcj=Utils.wgs84ToGcj02(lng,lat);
   const amap='https://uri.amap.com/navigation?to='+gcj.lng+','+gcj.lat+','+name+'&mode=car&coordinate=gaode&callnative=1';
   const baidu='https://api.map.baidu.com/marker?location='+lat+','+lng+'&title='+name+'&content='+name+'&coord_type=wgs84&output=html&src=webapp.aftertaste.aftertaste';
+  const nativeBaidu='baidumap://map/direction?origin=我的位置&destination=latlng:'+lat+','+lng+'|name:'+name+'&mode=driving&coord_type=wgs84&src=webapp.aftertaste.aftertaste';
   sheet('选择导航地图','<h2>'+esc(r.name)+'</h2><p>'+esc([a.name,a.street].filter(Boolean).join(' · '))+'</p>'+
     '<a class="dp solid full" rel="noopener" target="_blank" href="'+amap+'">高德地图</a>'+
-    '<a class="dp light full" rel="noopener" target="_blank" href="'+baidu+'">百度地图</a><small>打开地图不会自动打卡。</small>',
+    appLink('百度地图','dp light full',baidu,nativeBaidu)+'<small>打开地图不会自动打卡。</small>',
     button('返回','detail:'+r.id+':'+k,'light'));
 }
 function library() {
@@ -939,7 +967,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC7 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC8 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('待补位置 · '+shops.filter(pending).length,'pending')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
 
@@ -981,7 +1009,7 @@ function updateBranch(r,k){
     (multi?`<span>${r.addresses.length} 家</span>`+icon('down',15):icon('next',15)),
     multi?'branches:'+r.id:!a?'address:'+r.id:'options:'+id,'branchLine full');
   const url=a&&dpURL(a.url);
-  dialog.querySelector(':scope > footer').innerHTML=(url?`<a class="light dp" target="_blank" rel="noopener noreferrer" href="${esc(url)}">查看点评</a>`:'')+
+  dialog.querySelector(':scope > footer').innerHTML=(url?appLink('查看点评','light dp',url,dianpingAppURL(url)):'')+
     button(a?.location?'去这里 ↗'+(multi?`<small class="cut">${esc(title)}</small>`:''):'地图选点',
       !a?'pinAddress:'+r.id:(a.location?'route:':'pinAddress:')+id,'solid');
   $('#moreProfile').dataset.act='options:'+id;

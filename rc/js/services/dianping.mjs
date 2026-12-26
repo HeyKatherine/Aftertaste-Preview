@@ -13,6 +13,21 @@ export function shopId(url) {
   const u=new URL(url);
   return u.pathname.match(/\/(?:shopinfo|shop)\/([\w-]+)/i)?.[1]||u.searchParams.get('shopId')||'';
 }
+// Preserve the original share URL as a fallback. Short links have no local shop ID.
+export function dianpingAppURL(raw) {
+  const url=dpURL(raw);
+  if(!url)return '';
+  const u=new URL(url);
+  const id=shopId(url)||u.searchParams.get('shopuuid')||u.searchParams.get('shopUuid');
+  if(!id||!/^[-A-Za-z0-9_]+$/.test(id))return '';
+  const params=new URLSearchParams();
+  params.set(/^\d+$/.test(id)?'id':'shopuuid',id);
+  for(const key of ['cityid','shoptype','shopcategoryid','isoversea']){
+    const value=u.searchParams.get(key);
+    if(/^\d+$/.test(value))params.set(key,value);
+  }
+  return 'dianping://shopinfo?'+params;
+}
 export function cityId(url) {
   if(!dpURL(url))return '';
   for(const [key,value] of new URL(url).searchParams) {
