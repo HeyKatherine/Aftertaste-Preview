@@ -1,0 +1,111 @@
+export const places = ['珠江新城','体育西路'];
+export const label = r => r.status==='wishlist'?'想去':r.myRating||'去过';
+export const modes = ['全部','想去','去过','必回访','踩雷'];
+export function matches(r,mode) {
+  return mode==='全部'||mode===label(r)||(mode==='去过'&&r.status==='visited');
+}
+
+export const sorts=['最近收藏','最近去过','最久没去','去过最多','个人评级','人均从低到高'];
+const ratings=['必回访','不错','一般','踩雷'];
+const rank=r=>ratings.includes(r.myRating)?ratings.indexOf(r.myRating):ratings.length;
+function compare(a,b,sort){
+  if(sort===1||sort===2){
+    if(!a.lastVisitAt||!b.lastVisitAt)return Number(!!b.lastVisitAt)-Number(!!a.lastVisitAt);
+    return a.lastVisitAt.localeCompare(b.lastVisitAt)*(sort===1?-1:1);
+  }
+  if(sort===3)return (b.visitCount||0)-(a.visitCount||0);
+  if(sort===4)return rank(a)-rank(b);
+  if(sort===5)return (a.pricePerPerson??Infinity)-(b.pricePerPerson??Infinity);
+  return (b.addedAt||'').localeCompare(a.addedAt||'');
+}
+
+const hints=[
+  ['粤菜',/烧鹅|烧腊|叉烧|虾饺|肠粉|早茶|云吞/],
+  ['日料',/寿司|鳗鱼饭|刺身|拉面|寿喜烧/],
+  ['韩料',/部队锅|石锅拌饭/],['甜点',/双皮奶|蛋糕|糖水|提拉米苏/],
+  ['咖啡茶饮',/奶茶|拿铁|美式咖啡/],['东南亚菜',/冬阴功|越南粉/],
+  ['西餐',/牛排|意面|披萨/],['火锅',/牛肉丸|椰子鸡/],
+];
+const lower=s=>String(s||'').normalize('NFKC').toLowerCase();
+export function searchLibrary(shops,{query,library,sort},renames={}){
+  const q=lower(query.trim()), words=q.split(/\s+/);
+  const cuisine=hints.find(([,pattern])=>pattern.test(q))?.[0];
+  const hits=[],related=[],reasons=new Map();
+  for(const r of shops){
+    if(!matches(r,library))continue;
+    const fields=[['店名',r.name],['推荐菜',...(r.dishes||[])],['分类',r.cuisine,r.subcategory],
+      ['标签',...(r.tags||[]),...(r.scene||[])],['备注',r.notes],
+      ...r.addresses.map(a=>['门店',a.name,a.city,a.district,a.street,a.subcategory])];
+    const found=words.map(word=>fields.find(([, ...values])=>values.some(v=>lower(v).includes(word))));
+    if(!q||found.every(Boolean)){
+      hits.push(r);
+      if(q){
+        const [key,...values]=found.at(-1);
+        const value=values.find(v=>lower(v).includes(words.at(-1)));
+        if(key!=='店名')reasons.set(r.id,key+' · '+value);
+      }
+    }else if(cuisine&&words.length===1&&r.myRating!=='踩雷'&&r.cuisine===(renames[cuisine]||cuisine)){
+      related.push(r);
+    }
+  }
+  for(const rows of [hits,related])rows.sort((a,b)=>compare(a,b,sort));
+  return {hits,related,reasons};
+}
+
+export function recorded(r,date,rating,today) {
+  if(date!==null){
+    const parsed=new Date(date+'T00:00:00Z');
+    if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date||date>today)
+      throw new Error('请选择今天或之前的有效日期');
+    if(date===r.lastVisitAt||r.visitDates?.includes(date))throw new Error('这天已经打过卡了，可在编辑资料里调整评价');
+  }
+  // Preserve the legacy count without inventing dates for earlier visits.
+  const {status,myRating,visitCount=0,lastVisitAt=null,visitDates=[]}=r;
+  const before={status,myRating,visitCount,lastVisitAt,visitDates};
+  return {...r,status:'visited',myRating:rating,visitCount:visitCount+1,
+    lastVisitAt:date&&(!lastVisitAt||date>lastVisitAt)?date:lastVisitAt,
+    visitDates:date?[...visitDates,date]:visitDates,
+    undoVisit:{before,date,rating}};
+}
+export function undoVisit(r){
+  if(!r.undoVisit)return r;
+  const {undoVisit,...rest}=r;
+  const {before,rating}=undoVisit;
+  return {...rest,...before,myRating:r.myRating===rating||before.status==='wishlist'?before.myRating:r.myRating};
+}
+
+// The preview uses a separate blob store so a few pictures cannot exhaust
+// the text collection's localStorage quota.
+let database;
+async function photoStore(mode,operation){
+  if(!database)database=new Promise((resolve,reject)=>{
+    const req=indexedDB.open('aftertaste-rc9b-photos',1);
+    req.onupgradeneeded=()=>req.result.createObjectStore('images');
+    req.onsuccess=()=>resolve(req.result);
+    req.onerror=()=>reject(req.error);
+  });
+  const db=await database;
+  return new Promise((resolve,reject)=>{
+    const tx=db.transaction('images',mode);
+    tx.onabort=()=>reject(tx.error);
+    try{
+      const request=operation(tx.objectStore('images'));
+      tx.oncomplete=()=>resolve(request?.result);
+    }catch(e){tx.abort();reject(e);}
+  });
+}
+export const readPhoto=id=>photoStore('readonly',store=>store.get(id));
+export const writePhotos=entries=>photoStore('readwrite',store=>{
+  for(const [id,blob] of entries)store.add(blob,id);
+});
+export const deletePhotos=ids=>photoStore('readwrite',store=>{
+  for(const id of ids)store.delete(id);
+});
+
+// Some pasted addresses include a trailing review summary. Strip only in the view.
+export function locationLabel(a){
+  const clean=value=>String(value||'').replace(/(?:^|[\s·•|｜,，;；])(?:大众点评|点评评分|点评|评分)?\s*[:：]?\s*(?:[★☆⭐✮]{2,}[½]?|(?:点评|评分)\s*[0-5](?:\.\d+)?分?|人均\s*[:：]?\s*[¥￥]?\s*\d+|[¥￥]\s*\d+(?:\.\d+)?\s*元?\s*[/／]\s*人)[\s\S]*$/u,'').replace(/[\s·•|｜,，;；]+$/u,'').trim();
+  const street=clean(a.street), name=clean(a.name);
+  const line=[...new Set([clean(a.city),clean(a.district),street].filter(Boolean))].join(' · ');
+  return {title:name||street||'门店',line:name?line:[clean(a.city),clean(a.district)].filter(Boolean).join(' · '),address:line};
+}

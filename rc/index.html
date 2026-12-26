@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#ffe27c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>回味 · 2.0 RC</title>
+<link rel="icon" href="icons/d2-c-32.png">
+<link rel="stylesheet" href="dev/ui/leaflet/leaflet.css">
+<link rel="stylesheet" href="dev/ui/ui.css?v=8">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icons/d2-c-180.png"><meta name="apple-mobile-web-app-title" content="回味 RC"></head>
+<body>
+<main><p role="status">正在打开回味…</p>
+<div hidden id="slow">如果长时间没有打开，请联网重试，保留本机数据。
+<a href="./index.html">重试</a></div></main>
+<script>setTimeout(()=>{const el=document.getElementById('slow');if(el)el.hidden=false},5000)</script>
+<nav aria-label="主导航"></nav>
+<dialog aria-labelledby="sheet-title"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="dev/ui/leaflet/leaflet.js"></script>
+<script src="js/constants.js"></script>
+<script src="js/utils.js"></script>
+<script type="module" src="dev/ui/app.mjs?v=8"></script>
+<script>if('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js', {scope:'./'})</script></body></html>
