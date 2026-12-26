@@ -2,7 +2,7 @@ import {separateBranchNotes} from '../../js/data/migration.mjs?v=7b';
 import {loadTrial,createTrial,updateTrial,trialPhoto,trialKeys} from '../../js/data/trial.mjs?v=6';
 import {upgrade} from './upgrade.mjs?v=7b';
 import {createMap,guangzhou} from './map.mjs?v=6b';
-import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs';
+import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs?v=7c';
 import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
 import {collect} from './collect.mjs?v=34';
 import {parseShare,categoryFor,dpURL} from '../../js/services/dianping.mjs';
@@ -463,9 +463,21 @@ async function picked(){
   if(await replaceShop(next))detail(next,k);
 }
 const filterKeys=['categories','subcategories','ratings','cities','scenes'];
-let draftRadius,draftMode;
+let draftRadius,draftMode,adjusting=false,libraryDeck=false,libraryFilters;
+function openFilters(fromDeck){
+  adjusting=fromDeck;
+  const lib=fromDeck&&libraryDeck;
+  draftFilters=structuredClone(lib?libraryFilters:state.filters);
+  draftMode=lib?state.library:state.find;
+  draftRadius=lib?0:state.radius;
+  filters();
+}
+function libraryRows(mode,f){
+  const {hits}=searchLibrary(shops,{...state,library:mode},model.renames);
+  return findRows(hits,{origin:state.origin,radius:0,find:mode,filters:f,includeUnlocated:true});
+}
 function filters(keep=false){
-  const f=draftFilters;
+  const f=draftFilters,lib=adjusting&&libraryDeck;
   const unique=a=>[...new Set(a.filter(Boolean))];
   const subs=unique(shops.filter(r=>!f.categories.length||f.categories.includes(r.cuisine))
     .flatMap(r=>[r.subcategory,...r.addresses.map(a=>a.subcategory)]));
@@ -474,7 +486,7 @@ function filters(keep=false){
     ['城市',unique(shops.flatMap(r=>r.addresses.map(a=>a.city)))],['用餐场景',unique([...Constants.SCENES,...shops.flatMap(r=>r.scene||[])])]];
   const y=keep?dialog.querySelector('.content').scrollTop:0;
   sheet('筛选餐厅',`
-    ${state.origin?'<h3>距离 · '+esc(reference())+'</h3>'+chips(radii.map(rangeText),rangeText(draftRadius),'filterRange'):'<p class="sub">尚未选择位置，包含所有已定位门店。</p>'}
+    ${lib?'<p class="sub">食单'+(state.query.trim()?' · 搜索「'+esc(state.query)+'」':'')+' · 包含未定位餐厅</p>':state.origin?'<h3>距离 · '+esc(reference())+'</h3>'+chips(radii.map(rangeText),rangeText(draftRadius),'filterRange'):'<p class="sub">尚未选择位置，包含所有已定位门店。</p>'}
     <h3>收藏状态</h3>${chips(modes.slice(0,4),draftMode,'filterMode')}
     <h3>人均预算</h3><div class="row">${['min','max'].map((k,i)=>'<input aria-label="'+['最低人均','最高人均'][i]+'" type="number" inputmode="decimal" min="0" step="any" placeholder="'+['最低 ¥','最高 ¥'][i]+'" id="'+k+'" value="'+esc(f[k])+'">').join(' 至 ')}</div>
     <small>设置预算后，未知价格的门店不参与。</small>
@@ -485,15 +497,21 @@ function filters(keep=false){
     <small>同组满足一项即可，不同组需同时满足。踩雷餐厅不参与。</small>`,
     button('重置','resetFilters','light')+button('查看','apply','solid'));
   dialog.classList.add('filterPanel');
+  if(adjusting){
+    const close=dialog.querySelector('.sheet-head button');
+    close.dataset.act='returnTicket';
+    close.textContent='返回抽卡';
+    close.setAttribute('aria-label','返回抽卡');
+  }
   dialog.querySelector('.content').scrollTop=y;
   options=groups.map(g=>g[1]);
   function refresh(){
     f.min=$('#min').value;f.max=$('#max').value;
     const invalid=!$('#min').validity.valid||!$('#max').validity.valid||f.max!==''&&+f.min>+f.max;
     const submit=$('[data-act="apply"]');
-    const count=findRows(shops,{...state,find:draftMode,radius:draftRadius,filters:f}).length;
-    submit.disabled=invalid;
-    submit.textContent=invalid?'请核对人均范围':'查看 '+count+' 家';
+    const count=lib?libraryRows(draftMode,f).length:findRows(shops,{...state,find:draftMode,radius:draftRadius,filters:f}).length;
+    submit.disabled=invalid||(adjusting&&!count);
+    submit.textContent=invalid?'请核对人均范围':adjusting?(count?'从 '+count+' 家中抽取':'没有符合条件的餐厅'):'查看 '+count+' 家';
   }
   dialog.oninput=refresh;refresh();
 }
@@ -508,15 +526,28 @@ function toggle(g,i){
 
 let deck=[],pos=0,source='';
 function draw(){
+  libraryDeck=false;
   const where=[state.origin?reference()+' · '+rangeText(state.radius):'已定位的餐厅',state.find==='全部'?'':state.find].filter(Boolean).join(' · ');
   startDeck(pool(),where);
 }
 function drawLibrary(){
-  const {hits}=searchLibrary(shops,state,model.renames);
-  startDeck(hits.filter(r=>r.myRating!=='踩雷').map(shop=>{
-    const address=nearby(shop)[0]||shop.addresses[0];
-    return {shop,first:address&&{address,index:shop.addresses.indexOf(address),meters:distance(address),price:address.pricePerPerson??shop.pricePerPerson}};
-  }),state.query.trim()?'食单 · 搜索结果':'食单 · '+state.library);
+  libraryDeck=true;
+  libraryFilters=blankFilters();
+  drawLibraryRound();
+}
+function drawLibraryRound(){
+  startDeck(libraryRows(state.library,libraryFilters),state.query.trim()?'食单 · 搜索结果':'食单 · '+state.library);
+}
+function applyFilters(){
+  if(adjusting&&libraryDeck){
+    state.library=draftMode;
+    libraryFilters=draftFilters;
+    render();
+    drawLibraryRound();
+    return;
+  }
+  state.find=draftMode;state.radius=draftRadius;state.filters=draftFilters;view=null;
+  if(adjusting){render();draw()}else save();
 }
 function startDeck(rows,title){
   if(!rows.length)return toast('没有可选的店，请调整筛选');
@@ -542,7 +573,7 @@ function showCard(){
   const multi=deck.length>1;
   const last=pos===deck.length-1;
   const branch=r.id+(b?':'+b.index:'');
-  sheet('帮我选',`<div class="row between"><h1>就吃这家？</h1>${multi?button(icon('die')+' 洗牌','reshuffle','pill'):''}</div>
+  sheet('帮我选',`<div class="row between"><h1>就吃这家？</h1>${button(icon('filter',16)+'调整筛选','adjustDraw','pill')}</div>
     <p class="sub">${esc(source)} · ${deck.length} 家候选</p>
     <section class="ticket">
       <div class="row between"><b>PICK　${String(pos+1).padStart(2,'0')} / ${String(deck.length).padStart(2,'0')}</b>${mark(label(r))}</div>
@@ -1008,7 +1039,7 @@ const actions={
   unset:()=>{state.origin=null;state.radius=0;view=null;save();},
   range:()=>state.origin?choices('距离范围',radii.map(rangeText),radii.indexOf(state.radius),'radius'):position(),
   radius:i=>{state.radius=radii[i];view=null;save();},
-  filters:()=>{draftFilters=structuredClone(state.filters);draftMode=state.find;draftRadius=state.radius;filters();},
+  filters:()=>openFilters(false),adjustDraw:()=>openFilters(true),
   toggle,resetFilters:()=>{draftFilters=blankFilters();draftMode='全部';draftRadius=0;filters();},
   filterMode:i=>{
     draftMode=modes[i];
@@ -1017,7 +1048,7 @@ const actions={
   },
   filterRange:i=>{draftRadius=radii[i];filters(true)},
   clear:()=>{state.find='全部';state.filters=blankFilters();state.radius=0;view=null;render();},
-  apply:()=>{state.find=draftMode;state.radius=draftRadius;state.filters=draftFilters;view=null;save();},
+  apply:applyFilters,
   draw,reshuffle,returnTicket:showCard,next:()=>stepCard(1),prev:()=>stepCard(-1),
   detail:(id,k,r)=>detail(r,k),
   options:(id,k,r)=>optionsSheet(r,k),
@@ -1102,7 +1133,7 @@ document.addEventListener('click',e=>{
   if(!btn)return;
   if(!dialog.open)recordView=null;
   const [action,id,k]=btn.dataset.act.split(':');
-  if(['find','apply','clear','radius','unset'].includes(action)){
+  if(['find','apply','clear','radius','unset'].includes(action)&&!(action==='apply'&&adjusting&&libraryDeck)){
     drawer.selected=null;drawer.scroll=0;
     if(!drawer.stop||action==='radius')drawer.stop=1;
   }

@@ -13,7 +13,7 @@ export function distanceFrom(origin,point){
 }
 
 // City, subcategory, price and distance must match on the SAME branch.
-export function findRows(shops,{origin,radius,find,filters:f}){
+export function findRows(shops,{origin,radius,find,filters:f,includeUnlocated=false}){
   const rows=[];
   for(const shop of shops){
     if(shop.myRating==='踩雷'||!accepts(f.ratings,shop.myRating)||!accepts(f.categories,shop.cuisine))continue;
@@ -21,19 +21,26 @@ export function findRows(shops,{origin,radius,find,filters:f}){
       find==='必回访'&&shop.myRating!=='必回访')continue;
     if(f.scenes.length&&!f.scenes.some(s=>shop.scene?.includes(s)))continue;
     const branches=[];
+    const allowMissing=includeUnlocated&&(!origin||!radius);
     shop.addresses.forEach((a,index)=>{
-      if(!validLocation(a.location)||!accepts(f.cities,a.city)||!accepts(f.subcategories,a.subcategory||shop.subcategory))return;
+      if((!allowMissing&&!validLocation(a.location))||!accepts(f.cities,a.city)||!accepts(f.subcategories,a.subcategory||shop.subcategory))return;
       const price=a.pricePerPerson??shop.pricePerPerson;
       if((f.min!==''||f.max!=='')&&(price==null||f.min!==''&&price<Number(f.min)||f.max!==''&&price>Number(f.max)))return;
       const meters=distanceFrom(origin,a.location);
       if(meters!=null&&radius&&meters>radius)return;
       branches.push({address:a,index,meters,price});
     });
-    if(!branches.length)continue;
-    branches.sort((a,b)=>a.meters-b.meters);
+    if(!branches.length){
+      const price=shop.pricePerPerson;
+      if(allowMissing&&!shop.addresses.length&&!f.cities.length&&accepts(f.subcategories,shop.subcategory)&&
+        (f.min===''||price!=null&&price>=Number(f.min))&&(f.max===''||price!=null&&price<=Number(f.max)))
+        rows.push({shop,branches});
+      continue;
+    }
+    branches.sort((a,b)=>(a.meters??Infinity)-(b.meters??Infinity));
     rows.push({shop,branches,first:branches[0]});
   }
-  return rows.sort((a,b)=>a.first.meters-b.first.meters);
+  return rows.sort((a,b)=>(a.first?.meters??Infinity)-(b.first?.meters??Infinity));
 }
 export function shuffle(rows){
   const deck=rows.slice();
