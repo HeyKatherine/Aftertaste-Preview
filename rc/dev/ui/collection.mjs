@@ -36,7 +36,7 @@ export function searchLibrary(shops,{query,library,sort},renames={}){
   for(const r of shops){
     if(!matches(r,library))continue;
     const fields=[['店名',r.name],['推荐菜',...(r.dishes||[])],['分类',r.cuisine,r.subcategory],
-      ['标签',...(r.tags||[]),...(r.scene||[])],['笔记',r.notes],['评价',ratingName(label(r)),label(r)],
+      ['标签',...(r.tags||[]),...(r.scene||[])],['笔记',r.notes,...(r.visitNotes||[]).map(n=>n.text)],['评价',ratingName(label(r)),label(r)],
       ...r.addresses.map(a=>['门店',a.name,a.city,a.district,a.street,a.subcategory])];
     const found=words.map(word=>fields.find(([, ...values])=>values.some(v=>lower(v).includes(word))));
     if(!q||found.every(Boolean)){
@@ -54,25 +54,32 @@ export function searchLibrary(shops,{query,library,sort},renames={}){
   return {hits,related,reasons};
 }
 
-export function recorded(r,date,rating,today) {
+export function recorded(r,date,rating,today,note='') {
   if(date!==null){
     const parsed=new Date(date+'T00:00:00Z');
     if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date||date>today)
       throw new Error('请选择今天或之前的有效日期');
-    if(date===r.lastVisitAt||r.visitDates?.includes(date))throw new Error('这天已经打过卡了，可在编辑资料里调整评价');
+    if(date===r.lastVisitAt||r.visitDates?.includes(date))throw new Error('这天已经记录过到访，请选择其他日期');
   }
   // Preserve the legacy count without inventing dates for earlier visits.
   const {status,myRating,visitCount=0,lastVisitAt=null,visitDates=[]}=r;
   const before={status,myRating,visitCount,lastVisitAt,visitDates};
-  return {...r,status:'visited',myRating:rating,visitCount:visitCount+1,
+  const text=note.trim();
+  const visitNotes=text?[...(r.visitNotes||[]),{date,text}]:r.visitNotes;
+  // Only a first visit from the wishlist can set the overall rating.
+  const overall=status==='wishlist'?rating:myRating;
+  return {...r,status:'visited',myRating:overall,visitCount:visitCount+1,
     lastVisitAt:date&&(!lastVisitAt||date>lastVisitAt)?date:lastVisitAt,
     visitDates:date?[...visitDates,date]:visitDates,
-    undoVisit:{before,date,rating}};
+    visitNotes,undoVisit:{before,date,rating:overall,hasNote:!!text}};
 }
 export function undoVisit(r){
   if(!r.undoVisit)return r;
   const {undoVisit,...rest}=r;
   const {before,rating}=undoVisit;
+  if(undoVisit.hasNote&&rest.visitNotes?.length)rest.visitNotes=rest.visitNotes.slice(0,-1);
+  // Older records also changed the rating on repeat visits. Keep their undo semantics.
+  if(before.status==='visited'&&'hasNote' in undoVisit)return {...rest,...before,myRating:r.myRating};
   return {...rest,...before,myRating:r.myRating===rating||before.status==='wishlist'?before.myRating:r.myRating};
 }
 

@@ -23,6 +23,9 @@ function validate(m){
     check(typeof r.name==='string'&&r.name.trim()&&['visited','wishlist'].includes(r.status)&&price(r.pricePerPerson));
     for(const key of ['name','notes','cuisine','subcategory','lastVisitAt','myRating','addedAt'])check(r[key]==null||typeof r[key]==='string');
     for(const key of ['scene','tags','dishes','visitDates'])check(r[key]==null||strings(r[key]));
+    if(r.visitNotes!=null)check(Array.isArray(r.visitNotes)&&r.visitNotes.every(n=>
+      object(n)&&typeof n.text==='string'&&(n.date===null||typeof n.date==='string')),'到访笔记格式异常');
+    if(r.undoVisit?.hasNote!=null)check(typeof r.undoVisit.hasNote==='boolean'&&(!r.undoVisit.hasNote||r.visitNotes?.length));
     check(r.visitCount==null||Number.isSafeInteger(r.visitCount)&&r.visitCount>=0);
     check(strings(r.photos)&&r.photos.every(Boolean)&&(!r.coverId||r.photos.includes(r.coverId)),'照片或封面引用异常');
     check(Array.isArray(r.addresses));

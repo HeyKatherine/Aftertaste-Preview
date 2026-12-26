@@ -96,7 +96,7 @@ footer button{flex:auto;min-height:46px}
  .chips button{padding:7px 20px}
 }
 @media(prefers-reduced-motion:no-preference){
- dialog[open],.enter{animation:appear .2s ease-out}
+ dialog[open]{animation:appear .2s ease-out}
  @keyframes appear{from{opacity:.3;transform:translateY(8px)}}
 }
 input[type=checkbox]{display:inline-block;accent-color:var(--solid);width:19px;height:19px;vertical-align:middle;flex:none}
@@ -188,8 +188,8 @@ h1{flex-shrink:0}
 .brand{font-size:19px;letter-spacing:-.6px}
 .brand em{font:italic 21px Georgia,serif;letter-spacing:-1px}
 .profile{background:var(--soft);width:42px;border-radius:50%}
-main.library{max-width:620px;padding-inline:clamp(16px,6vw,26px);padding-bottom:calc(135px + var(--safe))}
-.library h1{font-size:30px}
+main.library{padding-bottom:calc(135px + var(--safe))}
+
 .library .search{background:var(--soft);border:none;border-radius:var(--corner)}
 .library .meta{margin:14px 0 2px}
 .library .meta button:first-child{padding-left:0}
@@ -242,7 +242,7 @@ dialog.record,dialog.editing{height:100dvh;max-height:100dvh;border-radius:0;mar
  .entry{grid-template-columns:17px 41px minmax(0,1fr) 56px;gap:6px}
  .entry :is(.sketch,.art){width:41px;height:44px}
  .library .chips button{font-size:12px;padding:6px 8px}
- .library h1{font-size:25px}
+
 }
 .library .search input{background:transparent}
 #images[hidden],.editing .content>div[hidden]{display:none}
@@ -278,12 +278,19 @@ dialog.record,dialog.editing{height:100dvh;max-height:100dvh;border-radius:0;mar
 /* Keep the actual Leaflet viewport above the sheet at every stop. */
 :root:has(main.discover),body:has(main.discover){background:#ffe27c}
 :root.darkUI:has(main.discover),.darkUI body:has(main.discover){background:#4c4023}
-main.discover{position:relative;max-width:660px;height:100dvh;display:flex;flex-direction:column;overflow:hidden;
- padding:calc(12px + env(safe-area-inset-top)) 16px calc(122px + var(--safe))}
+main:is(.discover,.library){
+ --title-gap:12px;max-width:660px;padding-inline:clamp(14px,calc(10vw - 19px),20px);
+ padding-top:calc(12px + env(safe-area-inset-top))
+}
+main:is(.discover,.library) h1{font-size:28px}
+.library>header:not(.brand){margin-bottom:var(--title-gap)}
+.library>header small{text-align:right}
+main.discover{position:relative;height:100dvh;display:flex;flex-direction:column;overflow:hidden;
+ padding-bottom:calc(122px + var(--safe))}
 main:is(.discover,.library){background:linear-gradient(#ffe27c 0%,#ffe27c 24%,#fff7d9 65%);color:#24231d;--paper:#fff7d9;--ink:#24231d;--sub:#656354;--soft:#fff9;--line:#29271722;--card:#fffdf5;--peach:#f2eac9;--coral:#614b87}
 :is(.discover,.library) .brand{margin:0}
 :is(.discover,.library) .profile{background:#ffffff88}
-.mapTools{gap:7px;padding:8px 0 12px}
+.mapTools{gap:7px;padding:var(--title-gap) 0 12px}
 .mapTools button{font-size:13px;min-height:36px;padding:6px 12px;background:#fffb}
 .mapTools button:last-child{background:#201f19;color:white}
 .mapTools .ref{margin-right:auto}
@@ -335,9 +342,10 @@ main:is(.discover,.library){background:linear-gradient(#ffe27c 0%,#ffe27c 24%,#f
 .foodPin.chosen{outline:3px solid #ffcf49;background:#20201b;box-shadow:0 4px 10px #15110859}
 .foodPin.chosen :is(.art,.sketch){outline:1px solid #201f19}
 @media(max-height:740px){
- main.discover{padding-top:calc(5px + env(safe-area-inset-top));padding-bottom:calc(114px + var(--safe))}
- .discover h1{font-size:23px}
- .discover .brand{height:32px}
+ main:is(.discover,.library){--title-gap:6px;padding-top:calc(5px + env(safe-area-inset-top))}
+ main.discover{padding-bottom:calc(114px + var(--safe))}
+ main:is(.discover,.library) h1{font-size:24px}
+ :is(.discover,.library) .brand{height:32px}
  .mapTools{padding:6px 0}
  #nearby[data-mode=half]{height:clamp(176px,32dvh,230px)}
 }
@@ -429,7 +437,7 @@ dialog.drawing[open]{max-height:100dvh}
 :root:has(main.library){background:#fff7d9}
 :root.darkUI:has(main.library){background:#21211c}
 main.library,.darkUI main.library{
- min-height:100dvh;padding-top:calc(12px + env(safe-area-inset-top));
+ min-height:100dvh;
  background-color:var(--paper);background-size:100% 100dvh;background-repeat:no-repeat
 }
 .libraryInfo{border-radius:18px;background:var(--peach);padding:15px;margin:14px 0}
@@ -506,6 +514,11 @@ dialog.record{--stock:#fffbef;--paper:#ffe27c;--ink:#24231d;--sub:#665e50;--card
 #branches .sheet-head{padding-top:12px}
 #branches{background:var(--paper)}
 .pass .memo p{line-height:1.75;white-space:pre-wrap}
+.pass .rateShop{padding:4px;min-width:44px;justify-content:center}
+.pass .journal{border-top:1px dashed var(--line);padding:14px 0}
+.journal summary{font-weight:650;cursor:pointer}
+.journal div{margin-top:12px}
+.journal p{white-space:pre-wrap;overflow-wrap:anywhere}
 .pass .stamp{padding-bottom:0;font-size:13px}
 .record>footer{border:0}
 .record>footer .dp{border-radius:28px;display:flex;align-items:center;justify-content:center;flex:none}

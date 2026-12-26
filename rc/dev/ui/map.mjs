@@ -118,7 +118,7 @@ function renderMap(host,{origin,myPosition,radius,rows=[],pick=false,centre,zoom
   map.on('movestart',()=>{clearTimeout(timer);clearTimeout(check)});
   layer.on('loading',watch).on('load',()=>schedule(true));
   layer.addTo(map);
-  map.on('moveend',()=>{watch();schedule(false);});
+  map.on('moveend',()=>{if(!removed){watch();schedule(false);}});
   watch();
   function locationMarker(point,className,size,anchor,title){
     const icon=L.divIcon({className,iconSize:size,iconAnchor:anchor,
@@ -148,7 +148,7 @@ function renderMap(host,{origin,myPosition,radius,rows=[],pick=false,centre,zoom
   }
   highlight();
   map.on('dragend',()=>onBrowse?.());
-  map.on('moveend',()=>onMove?.(map.getCenter(),map.getZoom()));
+  map.on('moveend',()=>{if(!removed)onMove?.(map.getCenter(),map.getZoom());});
   map.on('click',e=>onTap?.(e.latlng,map));
   const resize=new ResizeObserver(()=>{
     if(host.parentElement?.querySelector('#nearby.dragging,#nearby[data-mode=full]'))return;

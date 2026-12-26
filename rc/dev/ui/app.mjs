@@ -110,16 +110,15 @@ function toast(message,id) {
   el.hidden=false;
   timer=setTimeout(()=>el.hidden=true,id==null?2600:7000);
 }
+const tabScroll=[0,0,0];
 function go(n){
+  tabScroll[state.tab]=window.scrollY;
   $('#toast').hidden=true;
   state.tab=n;
   dialog.close();
   render();
   if(n===1)clipboardHint();
-  window.scrollTo(0,0);
-  main.classList.remove('enter');
-  void main.offsetWidth;
-  main.classList.add('enter');
+  window.scrollTo(0,tabScroll[n]||0);
 }
 const coverId=r=>r.photos?.includes(r.coverId)?r.coverId:r.photos?.[0];
 const cover=r=>r.photos?.length?image(coverId(r),'art'):dishArt(Object.keys(model.renames||{}).find(c=>model.renames[c]===r.cuisine)||r.cuisine);
@@ -766,11 +765,13 @@ function visit(r,correct=false){
   sheet((correct?'修改上次记录 · ':'记录这次到访 · ')+esc(r.name),`
     <label>什么时候去的？<select id="when"><option>今天</option><option>选择日期</option><option>记不清了</option></select></label>
     <input id="day" type="date" aria-label="到访日期" max="${Utils.todayISO()}" hidden>
-    ${ratingField(r)}
-    <p class="sub">同一天只记一次。选「记不清了」只增加次数。</p>
+    ${r.status==='wishlist'?ratingField(r):''}
+    <label>这次的笔记（选填）<textarea rows="3" id="visitNote" placeholder="点了什么，有什么想记住的？"></textarea></label>
+    <p class="sub">同一天只记一次。日期记不清也可以留下笔记。</p>
     <p id="visitError" class="accent" role="alert"></p>`,
     button('返回','detail:'+r.id,'light')+button(correct?'保存修改':'保存',(correct?'correct:':'record:')+r.id,'solid'));
   if(correct){
+    if(r.undoVisit.hasNote)$('#visitNote').value=r.visitNotes.at(-1).text;
     const old=r.undoVisit.date;
     $('#when').selectedIndex=old?1:2;
     $('#day').hidden=!old;
@@ -780,7 +781,7 @@ function visit(r,correct=false){
 }
 function ratingField(r){
   const selected=Constants.RATINGS.includes(r.myRating)?r.myRating:'';
-  return '<fieldset id="rating"><legend>我的评价</legend><div class="ratingOptions">'+
+  return '<fieldset id="rating"><legend>餐厅整体评价</legend><div class="ratingOptions">'+
     [...Constants.RATINGS,''].map(v=>'<label><input type="radio" name="myRating" value="'+v+'"'+
       (v===selected?' checked':'')+'><span>'+(v?mark(v):'暂不评价')+'</span></label>').join('')+
     '</div></fieldset>';
@@ -796,9 +797,10 @@ async function replaceShop(r,added,removed){
 async function record(r,quick,correct=false){
   const today=Utils.todayISO();
   const date=quick?today:[today,$('#day').value,null][$('#when').selectedIndex];
-  const rating=quick?r.myRating:$('#rating input:checked')?.value||'';
+  const rating=quick||r.status==='visited'?r.myRating:$('#rating input:checked')?.value||'';
   try{
-    const next=recorded(correct?undoVisit(r):r,date,rating,today);
+    const base=correct?{...undoVisit(r),myRating:r.myRating}:r;
+    const next=recorded(base,date,rating,today,quick?'':$('#visitNote').value);
     if(!await replaceShop(next))return;
     if(!quick&&recordView?.id===r.id){detail(next);return}
     dialog.close();
@@ -937,7 +939,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC6 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC7 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('待补位置 · '+shops.filter(pending).length,'pending')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
 
@@ -1006,6 +1008,11 @@ function optionsSheet(r,k){
     ${r.undoVisit?item('修改上次到访'+(r.undoVisit.date?' · '+r.undoVisit.date:''),'changeVisit')+item('撤销上次到访','undo'):''}
     ${r.status==='wishlist'?item('移出食单','removeWish'):''}`,button('返回档案','detail:'+r.id,'solid'));
 }
+function visitJournal(r){
+  if(!r.visitNotes?.length)return '';
+  return `<details class="journal"><summary>到访笔记 · ${r.visitNotes.length} 条</summary>
+    ${[...r.visitNotes].reverse().map(n=>'<div><small>'+esc(n.date||'日期不详')+'</small><p>'+esc(n.text)+'</p></div>').join('')}</details>`;
+}
 function detail(r,index){
   if(!dialog.open||recordView?.id!==r.id)recordView={id:r.id,scroll:0,card:dialog.classList.contains('drawing')&&dialog.open};
   const a=r.addresses;
@@ -1017,10 +1024,11 @@ function detail(r,index){
   sheet('餐厅档案',`<article class="pass">
     <div class="lineCode row between"><span>NO. ${esc(String(r.id).padStart(3,'0'))}</span><i></i></div>
     ${gallery?`<div class="film"><div class="gallery">${gallery}</div>${photos.length>1?'<span id="pageNum"></span>':''}</div>`:`<div class="bigDish">${cover(r)}</div>`}
-    <div class="row between passName"><div class="grow"><h1>${esc(r.name)}</h1><small id="profileFacts">${esc([...new Set([r.cuisine,r.subcategory,cost(r),ratingText(r)].filter(Boolean))].join(' · '))}</small></div>${mark(label(r))}</div>
+    <div class="row between passName"><div class="grow"><h1>${esc(r.name)}</h1><small id="profileFacts">${esc([...new Set([r.cuisine,r.subcategory,cost(r),ratingText(r)].filter(Boolean))].join(' · '))}</small></div>${wish?mark(label(r)):button(mark(label(r)),'rate:'+r.id,'rateShop','aria-label="调整餐厅评价"')}</div>
     <section id="branchSlot"></section>
     ${r.notes||tags.length?`<section class="memo">${r.notes?'<h3>'+(wish?'为什么想去':'我的笔记')+'</h3>':''}
     ${r.notes?'<p>'+esc(r.notes)+'</p>':''}<div class="wrap">${tags.map(t=>'<span class="badge">'+esc(t)+'</span>').join('')}</div></section>`:''}
+    ${visitJournal(r)}
     <section class="row between stamp"><span class="grow">${esc(visitInfo(r)||'想去')}</span>${button(wish?'我去过了':'＋ 又去了一次','visit:'+r.id,'light pill')}</section>
     </article><dialog id="branches" aria-label="选择门店"></dialog>`, ' ');
   dialog.classList.add('record');
@@ -1226,6 +1234,12 @@ const actions={
     (k?button('上一张','photo:'+id+':'+(k-1),'light'):'')+
     button('返回',fromRecord?'detail:'+id:'close','solid')+
     (k+1<r.photos.length?button('下一张','photo:'+id+':'+(k+1),'light'):''));
+  },
+  rate:(id,k,r)=>sheet(esc(r.name),ratingField(r),
+    button('返回','detail:'+id,'light')+button('保存评价','saveRating:'+id,'solid')),
+  saveRating:async(id,k,r)=>{
+    const next={...r,myRating:$('#rating input:checked').value};
+    if(await replaceShop(next))detail(next);
   },
   visit:(id,k,r)=>visit(r),
   quick:(id,k,r)=>record(r,true),
