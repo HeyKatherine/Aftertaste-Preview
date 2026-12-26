@@ -1,3 +1,4 @@
+import {ratingName} from './collection.mjs?v=7i';
 import {shareDefaults} from './supplement.mjs?v=7h';
 import {analyse,checkPhotos,review} from '../../js/data/review.mjs?v=7b';
 
@@ -72,7 +73,7 @@ export function upgrade({dialog,sheet,esc,install,copies=0}){
       warnings()+box('可合并品牌 · '+info.candidates.length,line('每组勾选两家以上才合并。未勾选的门店保持独立。')+
       info.candidates.map(({rows,brand,inferred},i)=>'<details><summary>'+esc(brand)+' · '+rows.length+' 家 · '+(inferred?'店名推测':'品牌相同')+'</summary>'+
         action('all-'+i,'全选 / 取消','light')+rows.map((r,j)=>check('data-group="'+i+'" value="'+j+'"',
-          [r.name,r.region,r.myRating,r.cuisine,r.pricePerPerson!=null?'¥'+r.pricePerPerson:''].filter(Boolean).join(' · '),selected[i].has(r.id))).join('')+'</details>').join(''))+
+          [r.name,r.region,ratingName(r.myRating),r.cuisine,r.pricePerPerson!=null?'¥'+r.pricePerPerson:''].filter(Boolean).join(' · '),selected[i].has(r.id))).join('')+'</details>').join(''))+
       box('心愿转菜品 · '+info.linked.length,line('全部心愿均会归档。勾选后还会将心愿原文加入对应餐厅的菜品关键词。')+
         (info.linked.length?'<details><summary>选择要保留为菜品的心愿</summary>'+info.linked.map((w,i)=>check('data-wish="'+i+'"',w.content+' → '+info.byId.get(w.linkedRestaurantId).name,dishes.has(w.id))).join('')+'</details>':''))+
       action('confirm','下一步 · 核对评价、人均和分类')+action('reset','重新选文件','sub'));
@@ -88,7 +89,7 @@ export function upgrade({dialog,sheet,esc,install,copies=0}){
   };
   function select(title,key,options,value){
     return '<label>'+title+'<select data-field="'+key+'">'+[...new Set(['',...options,value])].map(v=>
-      '<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc(v||'暂不指定')+'</option>').join('')+'</select></label>';
+      '<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc((key==='myRating'?ratingName(v):v)||'暂不指定')+'</option>').join('')+'</select></label>';
   }
   const signature=r=>JSON.stringify(r.addresses.map(a=>a.id));
   function confirm(){
@@ -106,7 +107,7 @@ export function upgrade({dialog,sheet,esc,install,copies=0}){
       const category=new Set(categories.map(c=>c==='茶饮'?'咖啡茶饮':c)).size>1||categories.some(c=>c!=='茶饮'&&!Constants.CUISINES.includes(c));
       if(!rating&&!category&&prices.length<2)return;
       issues.push('<section data-index="'+i+'"><b>'+esc(r.name)+'</b>'+
-        records.map(t=>line([t.name,t.myRating,t.cuisine,Number.isFinite(t.pricePerPerson)?'¥'+t.pricePerPerson:''].filter(Boolean).join(' · '))).join('')+
+        records.map(t=>line([t.name,ratingName(t.myRating),t.cuisine,Number.isFinite(t.pricePerPerson)?'¥'+t.pricePerPerson:''].filter(Boolean).join(' · '))).join('')+
         (prices.length>1?select('品牌人均（元）','pricePerPerson',prices.map(String),String(r.pricePerPerson??'')):'')+
         (rating?select('品牌评价','myRating',[...Constants.RATINGS,...ratings],r.myRating):'')+
         (category?select('餐厅分类','cuisine',[...Constants.CUISINES,...categories],r.cuisine):'')+'</section>');
@@ -137,7 +138,7 @@ export function upgrade({dialog,sheet,esc,install,copies=0}){
         line(c.unlocated+' 个地址待定位 · '+c.wishes+' 条心愿归档 · '+dishes.size+' 条转菜品')+
         line(textOnly?'文字备份，未核验图片':(c.photos-bad.length)+' 张照片通过解码 · '+(bad.length+missing.length)+' 张缺失或异常'))+
       warnings()+(install&&!textOnly&&!missing.length&&!bad.length&&c.restaurants?
-        box('导入这份备份',line('确认后另存独立副本，可在「我的回味 → 切换收藏库」返回之前的收藏。请保留旧版完整备份。')+
+        box('导入这份备份',line('确认后另存独立副本，可在「我的回味 → 切换食单」返回之前的收藏。请保留旧版完整备份。')+
           action('install','创建独立副本并进入新版')+'<p role="status"></p>'):
         line(install?'导入需要至少一家餐厅和照片齐全的完整备份。':'浏览器存储不可用，本次仅预览。'))+
       action('confirm','调整评价、人均和分类','light')+action('groups','调整合并和心愿','light')+
@@ -151,7 +152,7 @@ export function upgrade({dialog,sheet,esc,install,copies=0}){
     const q=$('input').value.trim().toLowerCase();
     $('#reviewRows').innerHTML=result.restaurants.filter(r=>[r.name,...r.dishes,...r.addresses.map(a=>a.name)].some(v=>v.toLowerCase().includes(q))).map(r=>
       '<details><summary>'+esc(r.name)+' · '+r.addresses.length+' 个地址</summary>'+
-      line([r.status==='visited'?'去过':'想去',r.myRating,r.cuisine,r.pricePerPerson!=null?'¥'+r.pricePerPerson+'/人':'',r.visitCount+' 次',r.lastVisitAt,r.photos.length+' 个照片引用'].filter(Boolean).join(' · '))+
+      line([r.status==='visited'?'去过':'想去',ratingName(r.myRating),r.cuisine,r.pricePerPerson!=null?'¥'+r.pricePerPerson+'/人':'',r.visitCount+' 次',r.lastVisitAt,r.photos.length+' 个照片引用'].filter(Boolean).join(' · '))+
       (r.dishes.length?line('菜品 · '+r.dishes.join('、')):'')+
       (r.notes?line(r.notes):'')+r.addresses.map(a=>line([a.name,a.city,a.street,a.location?'已定位':'待定位',a.url?'大众点评':'',a.links.length+' 条外链'].filter(Boolean).join(' · '))).join('')+'</details>').join('')||line('暂无匹配餐厅');
   }

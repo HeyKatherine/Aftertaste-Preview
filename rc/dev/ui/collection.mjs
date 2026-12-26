@@ -1,11 +1,13 @@
 export const places = ['珠江新城','体育西路'];
 export const label = r => r.status==='wishlist'?'想去':r.myRating||'去过';
+// Persist historical keys so older exports, filters and undo records remain compatible.
+export const ratingName=value=>value==='必回访'?'心头好':value;
 export const modes = ['全部','想去','去过','必回访','踩雷'];
 export function matches(r,mode) {
   return mode==='全部'||mode===label(r)||(mode==='去过'&&r.status==='visited');
 }
 
-export const sorts=['最近收藏','最近去过','最久没去','去过最多','个人评级','人均从低到高'];
+export const sorts=['最近收藏','最近去过','最久没去','去过最多','我的评价','人均从低到高'];
 const ratings=['必回访','不错','一般','踩雷'];
 const rank=r=>ratings.includes(r.myRating)?ratings.indexOf(r.myRating):ratings.length;
 function compare(a,b,sort){
@@ -34,7 +36,7 @@ export function searchLibrary(shops,{query,library,sort},renames={}){
   for(const r of shops){
     if(!matches(r,library))continue;
     const fields=[['店名',r.name],['推荐菜',...(r.dishes||[])],['分类',r.cuisine,r.subcategory],
-      ['标签',...(r.tags||[]),...(r.scene||[])],['备注',r.notes],
+      ['标签',...(r.tags||[]),...(r.scene||[])],['笔记',r.notes],['评价',ratingName(label(r)),label(r)],
       ...r.addresses.map(a=>['门店',a.name,a.city,a.district,a.street,a.subcategory])];
     const found=words.map(word=>fields.find(([, ...values])=>values.some(v=>lower(v).includes(word))));
     if(!q||found.every(Boolean)){

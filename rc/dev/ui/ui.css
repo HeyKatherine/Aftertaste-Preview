@@ -206,7 +206,7 @@ nav .central{position:absolute;left:50%;translate:-50%;top:-28px;width:54px;heig
 .sketch.dim{background:#ffebc0}
 .sketch svg{width:100%}
 .draw .sketch{width:140px}
-.entry{width:100%;display:grid;grid-template-columns:21px 48px minmax(0,1fr) 36px;gap:9px;min-height:80px;border-bottom:1px solid var(--line);text-align:left;border-radius:0;padding:13px 0}
+.entry{width:100%;display:grid;grid-template-columns:21px 48px minmax(0,1fr) 59px;gap:9px;min-height:80px;border-bottom:1px solid var(--line);text-align:left;border-radius:0;padding:13px 0}
 .entry i{font:italic 16px Georgia;color:var(--sub)}
 .entry :is(.art,.sketch){width:48px;height:50px;border-radius:10px;object-fit:cover}
 .entryName{display:flex;align-items:baseline;gap:6px}
@@ -214,8 +214,6 @@ nav .central{position:absolute;left:50%;translate:-50%;top:-28px;width:54px;heig
 .entry .cut{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;display:block}
 .entry strong{font-size:16px}
 .entry .excerpt{font-size:12px;color:var(--sub);font-weight:400;margin-top:4px}
-.ratingMark{display:grid;justify-items:center;gap:3px;font-size:10px;white-space:nowrap;flex:none}
-.ratingMark svg{width:27px;height:27px;padding:3px;border-radius:50%}
 dialog.record,dialog.editing{height:100dvh;max-height:100dvh;border-radius:0;margin:auto;overflow:auto}
 .record .sheet-head,.editing .sheet-head{padding-top:calc(10px + env(safe-area-inset-top))}
 .record .sheet-head h2{margin-right:auto;font-size:16px}
@@ -242,7 +240,7 @@ dialog.record,dialog.editing{height:100dvh;max-height:100dvh;border-radius:0;mar
 #pictures .lifting{opacity:.3}
 .movingPhoto{position:fixed;z-index:10;transform:scale(.95) rotate(-4deg);box-shadow:0 14px 25px #0004}
 @media(max-width:360px){
- .entry{grid-template-columns:17px 41px minmax(0,1fr) 32px;gap:6px}
+ .entry{grid-template-columns:17px 41px minmax(0,1fr) 56px;gap:6px}
  .entry :is(.sketch,.art){width:41px;height:44px}
  .library .chips button{font-size:12px;padding:6px 8px}
  .library h1{font-size:25px}
@@ -318,7 +316,7 @@ main.discover{position:relative;max-width:660px;height:100dvh;display:flex;flex-
 .spotFoot{border-top:1px dashed var(--line);padding-top:6px;flex:none}
 .spotFoot button,.spotFoot a{font-size:14px;min-height:36px}
 .spotFoot .solid{background:#22221b;color:white;border-radius:30px}
-#nearby .peek{grid-template-columns:50px minmax(0,1fr) 36px;border:none}
+#nearby .peek{grid-template-columns:50px minmax(0,1fr) 59px;border:none}
 .placeBody{padding:6px 0}
 .placeBody .entryName strong{font-size:20px;line-height:1.25}
 .placeBody p{font-size:14px;margin-block:8px;overflow-wrap:anywhere;white-space:pre-wrap}
@@ -492,7 +490,6 @@ dialog.record{--stock:#fffbef;--paper:#ffe27c;--ink:#24231d;--sub:#665e50;--card
 .film #pageNum{position:absolute;bottom:8px;right:10px;font-size:12px;background:#15140dcc;color:white;border-radius:22px;padding:4px 10px;pointer-events:none}
 .passName{margin:16px 0}
 .passName small{display:block;margin-top:4px}
-.passName .ratingMark svg{width:32px;height:32px;padding:5px}
 .pass section{border-top:1px dashed var(--line);padding:14px 0}
 .pass #branchSlot{position:relative;margin-inline:-18px;padding:4px 18px}
 #branchSlot:before,#branchSlot:after{content:"";position:absolute;top:-11px;width:22px;height:22px;border-radius:50%;background:var(--paper)}
@@ -553,3 +550,28 @@ dialog.record{--stock:#fffbef;--paper:#ffe27c;--ink:#24231d;--sub:#665e50;--card
   scroll-padding-bottom:var(--fade);
 }
 #nearby .scrollList::after{content:"";display:block;height:var(--fade);pointer-events:none}
+
+/* B: text stamps stay readable without colour. Unrated states remain plain. */
+.ratingMark{display:inline-block;justify-self:center;flex:none;white-space:nowrap;
+  font-size:13px;font-weight:700;line-height:18px;padding:4px 6px;color:#756c5c}
+.ratingMark.favorite{color:#b84026;border:3px double;padding:3px 5px;border-radius:4px;transform:rotate(-6deg)}
+.ratingMark.good{color:#24593f;border:1.5px solid;border-radius:9px;transform:rotate(4deg)}
+.ratingMark.average{border:1.5px dashed;border-radius:4px;transform:rotate(-4deg)}
+.ratingMark.avoid{color:#fffdf6;background:#383630;border-radius:4px;transform:rotate(5deg)}
+.ratingMark.saved{color:#705590}
+.darkUI :is(main,dialog:not(.drawing)) .ratingMark{color:#dbd0bb}
+.darkUI :is(main,dialog:not(.drawing)) .ratingMark.favorite{color:#ff9378}
+.darkUI :is(main,dialog:not(.drawing)) .ratingMark.good{color:#a0e2ba}
+.darkUI :is(main,dialog:not(.drawing)) .ratingMark.avoid{background:#ede8df;color:#27261e}
+.darkUI :is(main,dialog:not(.drawing)) .ratingMark.saved{color:#d1b8ff}
+.passName .ratingMark{font-size:15px;line-height:23px}
+#rating{min-width:0}
+.ratingOptions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin-top:7px}
+.ratingOptions label{position:relative;cursor:pointer}
+.ratingOptions label:last-child{grid-column:1/-1}
+.ratingOptions label>span{display:grid;place-items:center;min-height:48px;border-radius:12px;border:1px solid var(--line)}
+.ratingOptions label:last-child>span{min-height:40px;font-size:13px}
+.ratingOptions input[type=radio]{position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:pointer}
+.ratingOptions input:checked+span{box-shadow:inset 0 0 0 2px var(--ink);background:#e7bb351c}
+.ratingOptions input:focus-visible+span{outline:2px solid var(--coral);outline-offset:2px}
+@media(max-width:360px){.ratingOptions .ratingMark{font-size:12px;padding-inline:3px}}

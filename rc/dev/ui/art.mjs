@@ -64,17 +64,10 @@ export function dishArt(cat){
  return '<span class="sketch dish" style="background:'+bg+'"><svg aria-hidden="true" viewBox="0 0 80 80" fill="none" stroke="#302820" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="40" cy="66" rx="27" ry="4" fill="#3824111c" stroke="none"/>'+art+'</svg></span>';
 }
 
-const ratingMarks={
- '必回访':['#a23d31','#ffdfcc','M12 20S3 14 3 8.8C3 3 10 3 12 7C14 3 21 3 21 8.8C21 14 12 20 12 20Z'],
- '不错':['#456330','#e0edc8','M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M9 10v1m6-1v1M9 14q3 4 6 0'],
- '想去':['#60478b','#e8defd','M6 21V5Q6 3 8 3H16Q18 3 18 5V21L12 16Z'],
- '去过':['#305e6b','#dcedee','M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M8 12l3 3 5-6'],
- '一般':['#675c47','#eee8d9','M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M9 10v1m6-1v1M9 15h6'],
- '踩雷':['#87372e','#f6d7d1','M4 12a8 8 0 1 0 16 0a8 8 0 1 0-16 0M6 6l12 12']
-};
-
+import {ratingName} from './collection.mjs?v=7i';
+const stamps={'必回访':'favorite','不错':'good','一般':'average','踩雷':'avoid','想去':'saved','去过':'visited'};
 export function mark(value){
- const [ink,bg,path]=ratingMarks[value]||ratingMarks['去过'];
- return '<span class="ratingMark"><svg aria-hidden="true" style="background:'+bg+';color:'+ink+'" viewBox="0 0 24 24" fill="'+(value==='必回访'?'currentColor':'none')+'" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+path+'"/></svg>'+(Object.hasOwn(ratingMarks,value)?value:'去过')+'</span>';
+ const key=Object.hasOwn(stamps,value)?value:'去过';
+ return '<span class="ratingMark '+stamps[key]+'">'+ratingName(key)+'</span>';
 }
 export const navShape='<svg viewBox="0 0 344 67" preserveAspectRatio="none" aria-hidden="true"><path fill="#191916" d="M33.5 0 H117 C141 0 139 36 172 36 S203 0 227 0 H310.5 A33.5 33.5 0 0 1 310.5 67 H33.5 A33.5 33.5 0 0 1 33.5 0Z"/></svg>';

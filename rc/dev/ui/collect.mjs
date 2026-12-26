@@ -9,7 +9,7 @@ const input=(id,title,extra='')=>`<label class="grow">${title}<input id="${id}" 
 export function collect(ctx,target,editing,raw=''){
   const {sheet,esc,button,shops,model,commit}=ctx;
   const mapReady=configured();
-  const footer=button('存入想去','submit','solid');
+  const footer=button('加入想去','submit','solid');
   sheet(editing?'编辑门店':target?'添加分店 · '+esc(target.name):'收藏餐厅',`
     ${target?'<p class="sub">门店独立保存地址、定位和链接，人均、点评评分和分类请在餐厅档案中统一编辑。</p>':''}
     <div class="shareBox" ${ctx.manual?'hidden':''}><textarea rows="2" id="share" placeholder="长按粘贴整段大众点评分享，或直接填店名"></textarea>
@@ -72,7 +72,7 @@ export function collect(ctx,target,editing,raw=''){
     const incoming=target&&parseShare(val('share')).name;
     const different=incoming&&norm(incoming)!==norm(target.name);
     const info=conflict?'此链接已属于「'+match.name+'」，请核对。':
-      duplicate&&!editing?'已有门店 · 将查看或补全缺失资料'+warn:
+      duplicate&&!editing?'食单里已经有这家了'+warn:
       editing?'编辑「'+existing.name+'」的门店，保留品牌评价。':existing?'追加到「'+existing.name+'」'+warn+'，保留原评价。':'';
     $('#dupes').innerHTML=(info?'<p class="accent">'+esc(info)+'</p>':'')+
       (!target&&!match&&candidates.length?'<label>同名餐厅<select id="owner">'+candidates.map(r=>`<option value="${r.id}" ${r.id===selected?'selected':''}>${esc(r.name)} · ${esc(r.addresses[0]?.name||'无分店')}</option>`).join('')+
@@ -80,7 +80,7 @@ export function collect(ctx,target,editing,raw=''){
     const btn=$('[data-act="submit"]');
     btn.disabled=!!conflict||!!different;
     if(different)message('店名不一致，请从餐厅页单独收藏，或清空分享后手填地址。');
-    btn.textContent=editing?'保存修改':duplicate&&!chosen.size?'查看并补全已有门店':existing?'追加到餐厅':'存入想去';
+    btn.textContent=editing?'保存修改':duplicate&&!chosen.size?'查看并补充资料':existing?'添加为分店':'加入想去';
     if(chosen.size)btn.textContent+=' · 另选 '+chosen.size+' 家';
     $('#rememberLine').hidden=!!existing||!val('subcategory')||!val('category')||categoryFor(val('subcategory'),model.rules)===val('category');
   }

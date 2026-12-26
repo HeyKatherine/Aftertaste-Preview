@@ -9,7 +9,7 @@ import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
 import {collect} from './collect.mjs?v=7h';
 import {parseShare,categoryFor,dpURL} from '../../js/services/dianping.mjs?v=7f';
 import {configure,configured,search,publicPlaces} from '../../js/services/places.mjs';
-import { locationLabel, label, modes, matches, sorts, searchLibrary, recorded, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs?v=7i';
+import { ratingName, locationLabel, label, modes, matches, sorts, searchLibrary, recorded, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs?v=7i';
 
 const $ = s => document.querySelector(s);
 let recordView=null;
@@ -29,7 +29,7 @@ const inTrial=!!trial;
 let saved=localStorage.getItem(storage);
 function switchLibrary(key){
   try{localStorage.setItem(activeKey,key==='current'?'yes':key||'no')}
-  catch{alert('无法切换收藏库，请检查浏览器存储权限。已写入的副本可在「切换收藏库」中找到。');return}
+  catch{alert('无法切换食单，请检查浏览器存储权限。已写入的副本可在「切换食单」中找到。');return}
   location.reload();
 }
 async function install(result,photos){
@@ -40,7 +40,7 @@ async function install(result,photos){
 const libraryName=(m,i)=> (m.restoredFrom?(m.restoredKind==='full'?'完整恢复':'轻量恢复'):'副本')+' '+(i+1);
 const stamp=date=>new Date(date).toLocaleString('zh-CN',{hour12:false});
 async function libraries(){
-  sheet('切换收藏库','<p id="libraryList">正在读取本机副本…</p>');
+  sheet('切换食单','<p id="libraryList">正在读取本机副本…</p>');
   const el=$('#libraryList');
   try{
     keys=await trialKeys();
@@ -88,7 +88,7 @@ const titles = ['找店','餐厅','我的'];
 const button = (text,action,cls='',attrs='') =>
   `<button type="button" class="${cls}" data-act="${action}" ${attrs}>${text}</button>`;
 function chips(list,value,action) {
-  return '<div class="chips">'+list.map((n,i)=>button(esc(n),action+':'+i,n===value?'on':'','aria-pressed="'+(n===value)+'"')).join('')+'</div>';
+  return '<div class="chips">'+list.map((n,i)=>button(esc(action==='library'||action==='find'?ratingName(n):n),action+':'+i,n===value?'on':'','aria-pressed="'+(n===value)+'"')).join('')+'</div>';
 }
 function sheet(title,body,footer='') {
   if(recordView&&dialog.classList.contains('record'))recordView.scroll=dialog.scrollTop;
@@ -127,13 +127,13 @@ const profile=()=>button(icon('me'),'tab:2','profile','aria-label="我的"');
 function brand(){return '<header class="brand"><b>回味 <em>Aftertaste</em></b>'+profile()+'</header>'}
 function card(r,find=false,reason='',row) {
   const addresses=row?.branches,first=row?.first.address;
-  const subtitle = [r.cuisine,find?cost({pricePerPerson:row.first.price}):cost(r),find?(first.name||first.street):r.addresses.length?r.addresses.length+' 个地址':'待补地址'];
+  const subtitle = [r.cuisine,find?cost({pricePerPerson:row.first.price}):cost(r),find?(first.name||first.street):r.addresses.length?r.addresses.length+' 个地址':'待补位置'];
   const hint = find ? [fmt(row.first.meters),addresses.length>1?addresses.length+' 个符合条件的地址':first.district||r.notes].filter(Boolean).join(' · ') :
     reason || (state.sort===0 && r.dishes?.length?'推荐 · '+r.dishes.join('、'):'') ||
     visitInfo(r)||r.notes||r.subcategory||'想去';
-  const tone = r.status==='wishlist'?'want':r.myRating==='必回访'?'must':'';
+
   return button(cover(r)+`<span class="grow">
-    <span class="row between"><strong class="cut">${esc(r.name)}</strong><span class="badge ${tone}">${esc(label(r))}</span></span>
+    <span class="row between"><strong class="cut">${esc(r.name)}</strong>${mark(label(r))}</span>
     <small class="cut">${esc(subtitle.filter(Boolean).join(' · '))}</small>
     <small class="cut ${find?'accent':''}">${esc(hint)}</small></span>`,'detail:'+r.id+(find?':'+row.first.index:''),'card');
 }
@@ -174,14 +174,14 @@ function nearby(r){
   return r.addresses.filter(a=>distance(a)!=null).sort((a,b)=>distance(a)-distance(b));
 }
 const pool=()=>findRows(shops,state);
-const reference=()=>state.origin?.name||'选择位置';
+const reference=()=>state.origin?.name||'在哪吃？';
 let liveMap,picker,view,moveTo,options=[],draftFilters;
 function tiles(){
   return '<div class="tiles"></div><button type="button" class="tile-status" aria-live="polite"></button>';
 }
 function mapPanel(){
   return '<div class="map" id="geo">'+tiles()+
-    '<div id="move" hidden>'+button('搜索此区域','useCentre','solid pill')+'</div></div>';
+    '<div id="move" hidden>'+button('在这里找','useCentre','solid pill')+'</div></div>';
 }
 const drawer={stop:1,selected:null,expanded:false,scroll:0};
 function selectedBranch(rows){
@@ -230,7 +230,7 @@ function showNearby(){
   drawer.selected=null;drawer.expanded=false;refreshDrawer();
 }
 function singlePlace({shop:r,address:a,index:k,meters,price},count){
-  const distanceText=fmt(meters)||'未设起点';
+  const distanceText=fmt(meters);
   const summary=[cost({pricePerPerson:price}),r.notes||r.dishes?.join('、')].filter(Boolean).join(' · ');
   const name='<div class="entryName"><strong class="cut">'+esc(r.name)+'</strong><small>'+esc(r.cuisine||'')+'</small></div>';
   const photos=(r.photos||[]).map((id,i)=>button(image(id),'photo:'+r.id+':'+i,'','aria-label="查看照片 '+(i+1)+'"')).join('');
@@ -242,7 +242,7 @@ function singlePlace({shop:r,address:a,index:k,meters,price},count){
     <div class="where"><b>${esc(a.name||'门店地址')}</b><small>${esc([a.city,a.district,a.street].filter(Boolean).join(' · ')||'已标记位置')}</small></div></div>`:
     button(cover(r)+'<span class="grow">'+name+'<span class="cut excerpt">'+esc(summary)+'</span></span>'+mark(label(r)),'expandSpot','entry peek');
   const dp=dpURL(a.url);
-  return `<div class="row between spotHead">${button('‹ 附近 '+count+' 家','nearby')}${button('餐厅档案 ↗','detail:'+r.id+':'+k)}</div>
+  return `<div class="row between spotHead">${button('‹ '+(state.origin&&state.radius?'附近':'地图上有')+' '+count+' 家','nearby')}${button('餐厅档案 ↗','detail:'+r.id+':'+k)}</div>
     ${info}<div class="row spotFoot"><b class="grow">${distanceText}</b>
     ${drawer.expanded?(dp?'<a class="accent" target="_blank" rel="noopener noreferrer" href="'+esc(dp)+'">查看点评</a>':button('收起 ↓','expandSpot')):button('展开 ↑','expandSpot')}
     ${button('去这里 ↗','route:'+r.id+':'+k,'solid pill')}</div>`;
@@ -256,7 +256,7 @@ function refreshDrawer(){
   panel.dataset.mode=selected?(drawer.expanded?'expanded':'preview'):['low','half','full'][drawer.stop];
   const grip=button('<span></span>','snap','grip','aria-label="轻点或上下拖动调整高度"');
   panel.innerHTML=grip+(selected?singlePlace(selected,rows.length):`
-    <div class="row between nearbyHead"><h2>${state.origin?'附近':'已定位'} ${rows.length} 家</h2>
+    <div class="row between nearbyHead"><h2>${state.origin&&state.radius?'附近':'地图上有'} ${rows.length} 家</h2>
     ${button(icon('die',17)+'帮我选','draw','pickFrom pill',rows.length?'':'disabled')}</div>
     ${chips(modes.slice(0,4),state.find,'find')}
     <div class="scrollList">${rows.map((row,i)=>libraryCard(row.shop,'',i,'spot:'+row.shop.id+':'+row.first.index,row.first.address)).join('')||
@@ -338,7 +338,7 @@ function setOrigin(p,name,gps=false){
 }
 function position(){
   const allow=window.isSecureContext&&navigator.geolocation;
-  sheet('从哪里出发？',`
+  sheet('想在哪儿附近找店？',`
     ${allow?button(icon('compass')+'获取我的位置','gps','solid full'):
     '<p class="sub">'+(window.isSecureContext?'浏览器不支持定位。':'当前是 HTTP 体验页，浏览器无法直接获取 GPS。')+'</p>'}
     <details id="manualPosition" ${allow?'':'open'}>
@@ -354,7 +354,7 @@ function position(){
     ${button('在线搜索地点','searchPlace','light full')}
     <small>输入时只查收藏。点击搜索将城市和关键词发送给${configured()?'高德':'Photon · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}。</small>
     <div id="placeStatus" role="status" class="sub"></div><div id="pois"></div>
-    ${state.origin?button('清除参考点','unset','full sub'):''}`);
+    ${state.origin?button('清除找店中心','unset','full sub'):''}`);
   $('#positionInput').onkeydown=e=>{if(e.key==='Enter')coordinates();};
   $('#keyword').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)searchPlace();};
   $('#keyword').oninput=$('#placeCity').oninput=refreshPlaces;
@@ -447,7 +447,7 @@ function gps(){
 function pick(r,k){
   const address=r?.addresses[k];
   moveTo={r,k};
-  sheet(r?'标记门店位置':'选择参考位置',`
+  sheet(r?'标记门店位置':'选择找店中心',`
     <p>${r?esc([r.name,address?.name,address?.street].filter(Boolean).join(' · ')):'拖动地图或点击地点，将十字对准目的地。'}</p>
     <div class="map cross" id="pickMap">${tiles()}</div>
     <p class="sub" id="coords"></p>`,button(r?'保存门店坐标':'以这里为中心','picked','solid'));
@@ -473,6 +473,7 @@ function openFilters(fromDeck){
   const lib=fromDeck&&libraryDeck;
   draftFilters=structuredClone(lib?libraryFilters:state.filters);
   draftMode=lib?state.library:state.find;
+  if(draftMode==='必回访'){draftMode='全部';draftFilters.ratings=['必回访'];}
   draftRadius=lib?0:state.radius;
   filters();
 }
@@ -486,17 +487,17 @@ function filters(keep=false){
   const subs=unique(shops.filter(r=>!f.categories.length||f.categories.includes(r.cuisine))
     .map(r=>r.subcategory));
   f.subcategories=f.subcategories.filter(v=>subs.includes(v));
-  const groups=[['分类',model.categories],['细分类',subs],['评价',Constants.RATINGS.slice(0,3)],
+  const groups=[['分类',model.categories],['细分类',subs],['我的评价',Constants.RATINGS.slice(0,3)],
     ['城市',unique(shops.flatMap(r=>r.addresses.map(a=>a.city)))],['用餐场景',unique([...Constants.SCENES,...shops.flatMap(r=>r.scene||[])])]];
   const y=keep?dialog.querySelector('.content').scrollTop:0;
   sheet('筛选餐厅',`
     ${lib?'<p class="sub">食单'+(state.query.trim()?' · 搜索「'+esc(state.query)+'」':'')+' · 包含未定位餐厅</p>':state.origin?'<h3>距离 · '+esc(reference())+'</h3>'+chips(radii.map(rangeText),rangeText(draftRadius),'filterRange'):'<p class="sub">尚未选择位置，包含所有已定位门店。</p>'}
-    <h3>收藏状态</h3>${chips(modes.slice(0,4),draftMode,'filterMode')}
+    <h3>去过吗？</h3>${chips(modes.slice(0,3),draftMode,'filterMode')}
     <h3>人均预算</h3><div class="row">${['min','max'].map((k,i)=>'<input aria-label="'+['最低人均','最高人均'][i]+'" type="number" inputmode="decimal" min="0" step="any" placeholder="'+['最低 ¥','最高 ¥'][i]+'" id="'+k+'" value="'+esc(f[k])+'">').join(' 至 ')}</div>
     <small>设置预算后，未知价格的门店不参与。</small>
     ${groups.map(([title,values],g)=>values.length?'<h3>'+title+'</h3><div class="chips">'+values.map((v,i)=>{
       const active=f[filterKeys[g]].includes(v);
-      return button(esc(v),'toggle:'+g+':'+i,active?'on':'','aria-pressed="'+active+'"');
+      return button(esc(g===2?ratingName(v):v),'toggle:'+g+':'+i,active?'on':'','aria-pressed="'+active+'"');
     }).join('')+'</div>':'').join('')}
     <small>同组满足一项即可，不同组需同时满足。踩雷餐厅不参与。</small>`,
     button('重置','resetFilters','light')+button('查看','apply','solid'));
@@ -531,7 +532,7 @@ function toggle(g,i){
 let deck=[],pos=0,source='';
 function draw(){
   libraryDeck=false;
-  const where=[state.origin?reference()+' · '+rangeText(state.radius):'已定位的餐厅',state.find==='全部'?'':state.find].filter(Boolean).join(' · ');
+  const where=[state.origin?reference()+' · '+rangeText(state.radius):'已定位的餐厅',state.find==='全部'?'':ratingName(state.find)].filter(Boolean).join(' · ');
   startDeck(pool(),where);
 }
 function drawLibrary(){
@@ -540,9 +541,12 @@ function drawLibrary(){
   drawLibraryRound();
 }
 function drawLibraryRound(){
-  startDeck(libraryRows(state.library,libraryFilters),state.query.trim()?'食单 · 搜索结果':'食单 · '+state.library);
+  startDeck(libraryRows(state.library,libraryFilters),state.query.trim()?'食单 · 搜索结果':'食单 · '+ratingName(state.library));
 }
 function applyFilters(){
+  if(draftMode==='全部'&&draftFilters.ratings.length===1&&draftFilters.ratings[0]==='必回访'){
+    draftMode='必回访';draftFilters.ratings=[];
+  }
   if(adjusting&&libraryDeck){
     state.library=draftMode;
     libraryFilters=draftFilters;
@@ -554,7 +558,7 @@ function applyFilters(){
   if(adjusting){render();draw()}else save();
 }
 function startDeck(rows,title){
-  if(!rows.length)return toast('没有可选的店，请调整筛选');
+  if(!rows.length)return toast('没有可选的店，请改改条件');
   source=title;
   deck=shuffle(rows);
   pos=0;showCard();
@@ -577,7 +581,7 @@ function showCard(){
   const multi=deck.length>1;
   const last=pos===deck.length-1;
   const branch=r.id+(b?':'+b.index:'');
-  sheet('帮我选',`<div class="row between"><h1>就吃这家？</h1>${button(icon('filter',16)+'调整筛选','adjustDraw','pill')}</div>
+  sheet('帮我选',`<div class="row between"><h1>就吃这家？</h1>${button(icon('filter',16)+'改改条件','adjustDraw','pill')}</div>
     <p class="sub">${esc(source)} · ${deck.length} 家候选</p>
     <section class="ticket">
       <div class="row between"><b>PICK　${String(pos+1).padStart(2,'0')} / ${String(deck.length).padStart(2,'0')}</b>${mark(label(r))}</div>
@@ -616,12 +620,12 @@ function route(r,k){
 }
 function library() {
   return brand()+`<header><h1>我的食单</h1><small>${shops.length} 家餐厅 · ${shops.reduce((n,r)=>n+r.addresses.length,0)} 个地址</small></header>
-    <div id="clip"></div><div class="search">${icon('search')}<input type="search" id="query" aria-label="搜索餐厅" placeholder="搜店名、菜品、标签、地址或备注" value="${esc(state.query)}">${button('点评补全','supplement','accent pill')}</div>
+    <div id="clip"></div><div class="search">${icon('search')}<input type="search" id="query" aria-label="搜索餐厅" placeholder="搜店名、菜品、笔记" value="${esc(state.query)}">${button('补充资料','supplement','accent pill')}</div>
     ${chips(modes,state.library,'library')}<div id="results"></div>`;
 }
 function visitInfo(r){
   if(r.status!=='visited')return '';
-  return [r.visitCount?'去过 '+r.visitCount+' 次':'去过',r.lastVisitAt?'最近 '+r.lastVisitAt:'日期不详'].join(' · ');
+  return [r.visitCount?'去过 '+r.visitCount+' 次':'去过',r.lastVisitAt?'最近 '+r.lastVisitAt :null].filter(Boolean).join(' · ');
 }
 function libraryCard(r,reason,index,act='detail:'+r.id,address=preferredAddress(r)){
   const text=[cost(r),reason||r.notes||r.dishes?.join('、')||r.subcategory].filter(Boolean).join(' · ');
@@ -634,7 +638,7 @@ function results() {
   const {hits,related,reasons}=searchLibrary(shops,state,model.renames);
   $('#results').innerHTML=`<div class="meta">
     ${button(sorts[state.sort]+icon('down',15),'sort')}
-    ${hits.some(r=>r.myRating!=='踩雷')?button(icon('die',16)+'从中选一家','drawLibrary','pickFrom'):''}</div>
+    ${hits.some(r=>r.myRating!=='踩雷')?button(icon('die',16)+'帮我选','drawLibrary','pickFrom'):''}</div>
     ${q||state.library!=='全部'?'<small>符合条件 '+hits.length+' 家</small>':''}
     <div class="entries">${hits.map((r,i)=>libraryCard(r,reasons.get(r.id),i)).join('')}</div>
     ${related.length?'<h3>可能相关</h3><p class="sub">仅按菜系推测，菜品需到店确认</p>'+related.map((r,i)=>libraryCard(r,'菜系相关 · 待确认',i)).join(''):''}
@@ -693,13 +697,13 @@ function image(id,cls=''){
   return `<img class="${cls}" data-photo="${esc(id)}" alt="餐厅照片">`;
 }
 function visit(r,correct=false){
-  sheet((correct?'修改上次记录 · ':'记录到访 · ')+esc(r.name),`
-    <label>到访时间<select id="when"><option>今天</option><option>选择日期</option><option>日期不详</option></select></label>
+  sheet((correct?'修改上次记录 · ':'记录这次到访 · ')+esc(r.name),`
+    <label>什么时候去的？<select id="when"><option>今天</option><option>选择日期</option><option>记不清了</option></select></label>
     <input id="day" type="date" aria-label="到访日期" max="${Utils.todayISO()}" hidden>
-    <label>个人评价（可跳过）${ratingField(r)}</label>
-    <p class="sub">同一天只记一次。日期不详时，只增加次数，不改最近日期。</p>
+    ${ratingField(r)}
+    <p class="sub">同一天只记一次。选「记不清了」只增加次数。</p>
     <p id="visitError" class="accent" role="alert"></p>`,
-    button('返回','detail:'+r.id,'light')+button(correct?'保存修改':'保存到访',(correct?'correct:':'record:')+r.id,'solid'));
+    button('返回','detail:'+r.id,'light')+button(correct?'保存修改':'保存',(correct?'correct:':'record:')+r.id,'solid'));
   if(correct){
     const old=r.undoVisit.date;
     $('#when').selectedIndex=old?1:2;
@@ -709,7 +713,11 @@ function visit(r,correct=false){
   $('#when').onchange=()=>$('#day').hidden=$('#when').selectedIndex!==1;
 }
 function ratingField(r){
-  return '<select id="rating">'+['暂不评价',...Constants.RATINGS].map(t=>'<option '+(t===r.myRating?'selected':'')+'>'+t+'</option>').join('')+'</select>';
+  const selected=Constants.RATINGS.includes(r.myRating)?r.myRating:'';
+  return '<fieldset id="rating"><legend>我的评价</legend><div class="ratingOptions">'+
+    [...Constants.RATINGS,''].map(v=>'<label><input type="radio" name="myRating" value="'+v+'"'+
+      (v===selected?' checked':'')+'><span>'+(v?mark(v):'暂不评价')+'</span></label>').join('')+
+    '</div></fieldset>';
 }
 async function replaceShop(r,added,removed){
   const i=shops.findIndex(x=>x.id===r.id);
@@ -722,13 +730,13 @@ async function replaceShop(r,added,removed){
 async function record(r,quick,correct=false){
   const today=Utils.todayISO();
   const date=quick?today:[today,$('#day').value,null][$('#when').selectedIndex];
-  const rating=quick?r.myRating:$('#rating').selectedIndex?$('#rating').value:'';
+  const rating=quick?r.myRating:$('#rating input:checked')?.value||'';
   try{
     const next=recorded(correct?undoVisit(r):r,date,rating,today);
     if(!await replaceShop(next))return;
     if(!quick&&recordView?.id===r.id){detail(next);return}
     dialog.close();
-    toast((date||'日期不详')+' · 已记录',r.id);
+    toast(date?date+' · 已记录':'已记录一次到访',r.id);
   }catch(e){
     if(quick)toast(e.message);
     else $('#visitError').textContent=e.message;
@@ -775,12 +783,12 @@ function edit(r,album=false){
     <label class="grow">人均 ¥<input id="editPrice" type="number" min="0" step="0.01" value="${esc(r.pricePerPerson??'')}"></label></div>
     <div class="row">${field('editStars','点评评分',r.dianpingRating)}${field('editSub','点评分类',r.subcategory)}</div>
     ${r.addresses.length>1?'<small>人均、点评评分和分类由全部门店共用。</small>':''}
-    ${r.status==='visited'?'<label>个人评价'+ratingField(r)+'</label>':''}
+    ${r.status==='visited'?ratingField(r):''}
     ${field('dishes','推荐菜 · 逗号分隔',(r.dishes||[]).join('，'))}
     ${field('tags','标签 · 逗号分隔',(r.tags||[]).join('，'))}
     <fieldset><legend>适合场景</legend><div class="wrap">
     ${Constants.SCENES.map(s=>'<label><input type="checkbox" name="scene" value="'+s+'" '+(r.scene?.includes(s)?'checked':'')+'> '+s+'</label>').join('')}</div></fieldset>
-    <label>共用备注<textarea id="note" rows="3">${esc(r.notes)}</textarea></label>
+    <label>我的笔记<textarea id="note" rows="3">${esc(r.notes)}</textarea></label>
     </div><input id="images" hidden type="file" accept="image/*" multiple><h3>餐厅照片</h3>
     <small>拖动照片排序，轻点照片设置封面。所有分店共用。</small>
     <div id="pictures" class="photoRow"></div><p id="editError" role="alert" class="accent"></p>`,
@@ -819,7 +827,7 @@ async function saveEdit(r){
     dianpingRating:$('#editStars').value.trim(),subcategory:$('#editSub').value.trim(),
     pricePerPerson:$('#editPrice').value===''?null:Number($('#editPrice').value),
     scene:Array.from(dialog.querySelectorAll('[name=scene]:checked'),e=>e.value)};
-  if(!current.album&&$('#rating'))next.myRating=$('#rating').selectedIndex?$('#rating').value:'';
+  if(!current.album&&$('#rating'))next.myRating=$('#rating input:checked')?.value||'';
   const added=next.photos.filter(id=>current.files.has(id));
   const removed=(r.photos||[]).filter(id=>!next.photos.includes(id)&&
     ![...shops,...(model.removed||[])].some(other=>other.id!==r.id&&other.photos?.includes(id)));
@@ -844,14 +852,14 @@ async function saveEdit(r){
   finally{submit.disabled=false;}
 }
 async function removeWish(r){
-  if(r.status!=='wishlist'||!confirm('从想去移除「'+r.name+'」及其所有门店？可在我的页面恢复。'))return;
+  if(r.status!=='wishlist'||!confirm('从食单移除「'+r.name+'」及其所有门店？可在我的页面恢复。'))return;
   model.removed??=[];
   model.removed.unshift(r);
   shops.splice(shops.indexOf(r),1);
-  if(!await persist())return;save();toast('已移出想去，可在「我的」恢复');
+  if(!await persist())return;save();toast('已移入回收站，可在「我的」恢复');
 }
 function mine() {
-  const stats=[['餐厅',shops.length],['想去',shops.filter(r=>r.status==='wishlist').length],['必回访',shops.filter(r=>r.myRating==='必回访').length]];
+  const stats=[['餐厅',shops.length],['想去',shops.filter(r=>r.status==='wishlist').length],['心头好',shops.filter(r=>r.myRating==='必回访').length]];
   const row=(name,key)=>button(name+icon('next',16),key,'between full');
   return `<div class="narrow"><header><h1>我的回味</h1><span class="badge must">${inTrial?'独立收藏库':'回味 2.0 RC'}</span></header>
     ${unavailable?'<p>无法读取收藏库，请检查浏览器储存权限。当前为本机主收藏。</p>':''}
@@ -860,12 +868,12 @@ function mine() {
       ${inTrial&&model.migration?'<p class="sub">导入时核对 · '+model.migration.before+' 条旧记录 → '+model.migration.restaurants+' 家餐厅 · '+model.migration.addresses+' 个地址 · '+model.migration.photos+' 张照片 · '+model.migration.visits+' 次到访 · '+model.migration.wishes+' 条心愿</p>':''}
       ${button('备份与恢复 '+icon('next'),'backup2','solid full')}
       <small class="bkHint">${esc(backupHint(inTrial?trialKey:null))}</small>
-      <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换收藏库','switchLibrary','light grow'):''}</div>
+      <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC3 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>使用偏好</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
-    <h3>餐厅整理</h3><div class="block">${row('待补地址 · '+shops.filter(pending).length,'pending')}
-    ${row('已移出想去 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('历史心愿','history')}</div>
+    <p class="sub">回味 2.0 RC4 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <h3>整理食单</h3><div class="block">${row('待补位置 · '+shops.filter(pending).length,'pending')}
+    ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
 
     <p class="sub">收藏仅保存在当前浏览器，与旧版、体验版分开。地图可手动选点，精确参考位置仅本次使用。</p>
     ${button('查看收藏','tab:1','accent full')}</div>`;
@@ -882,7 +890,7 @@ function render() {
   if(state.tab===0){refreshDrawer();mountMap()}
 
   const tab=(n,title)=>button(icon(n?'book':'map')+title,'tab:'+n,state.tab===n?'on':'',state.tab===n?'aria-current="page"':'');
-  $('nav').innerHTML=navShape+tab(0,'找店')+button(icon('plus',27),'add','central','aria-label="添加餐厅"')+tab(1,'食单');
+  $('nav').innerHTML=navShape+tab(0,'找店')+button(icon('plus',27),'add','central','aria-label="收藏餐厅"')+tab(1,'食单');
 }
 
 
@@ -926,10 +934,10 @@ function optionsSheet(r,k){
     ${button('从大众点评补充资料','supplement:'+r.id+':'+k,'choice light')}
     ${item('管理门店 · '+r.addresses.length,'manage')}
     ${item('＋ 添加门店','address')}
-    ${a?.location?button('以「'+esc(a.name||a.street||r.name)+'」为参考点','useAddress:'+r.id+':'+k,'choice light'):''}
+    ${a?.location?button('以「'+esc(a.name||a.street||r.name)+'」为找店中心','useAddress:'+r.id+':'+k,'choice light'):''}
     ${item(r.photos?.length?'管理照片':'添加照片','album')}
-    ${r.undoVisit?item('修改上次到访 · '+(r.undoVisit.date||'日期不详'),'changeVisit')+item('撤销上次到访','undo'):''}
-    ${r.status==='wishlist'?item('移出想去','removeWish'):''}`,button('返回档案','detail:'+r.id,'solid'));
+    ${r.undoVisit?item('修改上次到访'+(r.undoVisit.date?' · '+r.undoVisit.date:''),'changeVisit')+item('撤销上次到访','undo'):''}
+    ${r.status==='wishlist'?item('移出食单','removeWish'):''}`,button('返回档案','detail:'+r.id,'solid'));
 }
 function detail(r,index){
   if(!dialog.open||recordView?.id!==r.id)recordView={id:r.id,scroll:0,card:dialog.classList.contains('drawing')&&dialog.open};
@@ -944,9 +952,9 @@ function detail(r,index){
     ${gallery?`<div class="film"><div class="gallery">${gallery}</div>${photos.length>1?'<span id="pageNum"></span>':''}</div>`:`<div class="bigDish">${cover(r)}</div>`}
     <div class="row between passName"><div class="grow"><h1>${esc(r.name)}</h1><small id="profileFacts">${esc([...new Set([r.cuisine,r.subcategory,cost(r),ratingText(r)].filter(Boolean))].join(' · '))}</small></div>${mark(label(r))}</div>
     <section id="branchSlot"></section>
-    ${r.notes||tags.length?`<section class="memo">${r.notes?'<h3>'+(wish?'收藏理由':'我的食记')+'</h3>':''}
+    ${r.notes||tags.length?`<section class="memo">${r.notes?'<h3>'+(wish?'为什么想去':'我的笔记')+'</h3>':''}
     ${r.notes?'<p>'+esc(r.notes)+'</p>':''}<div class="wrap">${tags.map(t=>'<span class="badge">'+esc(t)+'</span>').join('')}</div></section>`:''}
-    <section class="row between stamp"><span class="grow">${esc(visitInfo(r)||'想去')}</span>${button(wish?'我吃过了':'＋ 再次到访','visit:'+r.id,'light pill')}</section>
+    <section class="row between stamp"><span class="grow">${esc(visitInfo(r)||'想去')}</span>${button(wish?'我去过了':'＋ 又去了一次','visit:'+r.id,'light pill')}</section>
     </article><dialog id="branches" aria-label="选择门店"></dialog>`, ' ');
   dialog.classList.add('record');
   $('#sheet-title').insertAdjacentHTML('afterend',(recordView.card?button('返回抽卡','returnTicket','accent'):'')+
@@ -976,7 +984,7 @@ function save(){
 function addMenu(){
   sheet('收藏餐厅',`<h1>又发现好吃的了？</h1><p>先收下，想吃的时候再找。</p>
     <div class="foodHero">${dishArt('粤菜')}${dishArt('轻食快餐')}${dishArt('甜点')}</div>
-    <div class="folder">${button('粘贴点评分享'+icon('next'),'shareNew','full between')}
+    <div class="folder">${button('粘贴大众点评'+icon('next'),'shareNew','full between')}
     ${button('手动添加'+icon('plus'),'manualNew','full between')}</div>`);
   dialog.classList.add('launch');
 }
@@ -1142,11 +1150,11 @@ const actions={
   correct:(id,k,r)=>record(r,false,true),
   undo:(id,k,r)=>undo(r),
   removeWish:(id,k,r)=>removeWish(r),
-  removed:()=>sheet('已移出想去',model.removed?.map((r,i)=>button('恢复 · '+esc(r.name),'restore:'+i,'light choice')).join('')||'没有移出的餐厅'),
+  removed:()=>sheet('回收站',model.removed?.map((r,i)=>button('恢复 · '+esc(r.name),'restore:'+i,'light choice')).join('')||'没有移出的餐厅'),
   restore:async i=>{
     const r=model.removed[i];
     if(shops.some(s=>s.name===r.name)&&!confirm('已有同名餐厅，仍恢复为单独一家吗？'))return;
-    model.removed.splice(i,1);shops.unshift(r);if(!await persist())return;save();toast('已恢复到想去');
+    model.removed.splice(i,1);shops.unshift(r);if(!await persist())return;save();toast('已恢复到食单');
   },
   address:(id,k,r)=>openCollect(r),
   editAddr:(id,k,r)=>openCollect(r,r.addresses[k]),
@@ -1157,17 +1165,17 @@ const actions={
     if(await replaceShop(next))manage(next);
   },
   route:(id,k,r)=>route(r,k),
-  pending:()=>sheet('待补地址',shops.filter(pending).map(r=>card(r)).join('')||'已全部补齐'),
+  pending:()=>sheet('待补位置',shops.filter(pending).map(r=>card(r)).join('')||'已全部补齐'),
   categories,
   category:i=>sheet('编辑分类','<label>分类名称<input id="catName" maxlength="16" value="'+esc(model.categories[i]||'')+'"></label>',button('保存','rename:'+i,'solid')),
   rename:changeCategory,
   forget:async i=>{delete model.rules[Object.keys(model.rules)[i]];if(!await persist())return;categories();},
-  history:()=>sheet('历史心愿',(model.wishes||[]).map(w=>{
+  history:()=>sheet('以前想吃的',(model.wishes||[]).map(w=>{
     const r=shops.find(r=>r.id===w.linkedRestaurantId);
     const address=r?.addresses.find(a=>a.id===w.linkedAddressId);
     return '<div class="block"><p>'+esc(w.content)+'</p><small>'+(w.status==='done'?'已完成':'已归档')+'</small>'+
       (r?button(esc(r.name+(address&&address.name!==r.name?' · '+address.name:'')),'detail:'+r.id+(address?':'+r.addresses.indexOf(address):''),'light full'):'')+'</div>';
-  }).join('')||'暂无历史心愿'),
+  }).join('')||'没有旧版心愿记录'),
   switchLibrary:libraries,librarySource:i=>switchLibrary(keys[i]),
   backup2:()=>backupPanel({model,key:inTrial?trialKey:null,title:inTrial?libraryName(model,keys.indexOf(trialKey)):'本机主收藏',
     read:id=>inTrial?trialPhoto(id,trialKey):readPhoto(id),sheet,dialog,switchLibrary,esc,render,

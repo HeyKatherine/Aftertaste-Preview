@@ -45,7 +45,7 @@ export function backupPanel({model,key,title,read,checkCurrent,switchLibrary,she
       (previous.text?'<small>轻量备份 · '+date(previous.text)+'</small>':'')+
       '<small id="bkSpace"></small></section><h3>备份当前收藏库</h3>'+
       btn('bkFull','完整备份 · 含照片','solid full')+btn('bkText','轻量备份 · 不含照片','light full')+
-      '<p class="sub">包含分店、食记、分类、到访及已移出记录。文件未加密，请妥善保存。地图密钥、设备偏好和剪贴板权限不随库导出。</p>'+
+      '<p class="sub">包含分店、笔记、分类、到访及已移出记录。文件未加密，请妥善保存。地图密钥、设备偏好和剪贴板权限不随库导出。</p>'+
       '<h3>从 2.0 文件恢复</h3>'+btn('bkPick','选择备份文件','light full')+
       '<input type="file" id="bkFile" hidden><small>先核对，再新建副本，不会覆盖当前库。旧版 JSON 请使用「旧版备份迁移」。</small>');
     $('#bkFull').onclick=()=>prepare(false);
@@ -121,7 +121,7 @@ export function backupPanel({model,key,title,read,checkCurrent,switchLibrary,she
         '<h2>文件内容</h2>'+totals(data.model)+'<small>'+size(file.size)+' · '+data.model.categories.length+' 个分类 · 文件校验通过</small></section>'+
         (!data.full?'<p class="accent">轻量备份不含照片，原库照片仍保留。</p>':'')+
         '<h3>当前库 · '+esc(title)+'</h3>'+totals(current())+
-        '<p>'+(duplicate?'该文件已经恢复过。'+(edited?'原恢复副本后来有修改，可另存一份文件中的原始状态。':'可直接打开已有副本，无需重复导入。'):'将创建新副本，原库保留。完成后可从「我的 → 切换收藏库」返回。')+'</p>'+
+        '<p>'+(duplicate?'该文件已经恢复过。'+(edited?'原恢复副本后来有修改，可另存一份文件中的原始状态。':'可直接打开已有副本，无需重复导入。'):'将创建新副本，原库保留。完成后可从「我的 → 切换食单」返回。')+'</p>'+
         (estimate?.quota-estimate?.usage<file.size?'<p class="accent">预计空间不足，建议先腾出空间。</p>':'')+
         (duplicate&&data.photos.size?btn('bkRepair','仅修复照片','light full')+
           '<small>从这份备份重新写入'+(repairKey===key?'当前':'对应的已恢复')+'副本中仍在使用的原照片。保留编辑、新增照片和封面顺序。</small>':'')+

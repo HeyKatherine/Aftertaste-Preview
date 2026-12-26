@@ -166,7 +166,7 @@ export function supplement(ctx,target,text='',preferred){
       const status=present(entry[key])?'已一致':present(old)?'未识别 · 保留原值':'未识别';
       return `<div class="dpField"><b>${fields[key]}</b><div>${present(value)?format({key},value)+' · ':''}<small>${status}</small></div></div>`;
     }).join('');
-    sheet('核对补全资料',source()+`<small>保存到${exact.length?' · 点评链接匹配':''}</small><h2>${esc(shop.name)}</h2><p>${esc(desc)}</p>${warning}
+    sheet('确认更新',source()+`<small>保存到${exact.length?' · 点评链接匹配':''}</small><h2>${esc(shop.name)}</h2><p>${esc(desc)}</p>${warning}
       ${shop.addresses.length+(k<0?1:0)>1?'<p class="sub">人均、点评评分和点评分类更新整个品牌。地址、商圈和链接只更新所选门店。</p>':''}
       ${added.length?'<h3>补充 '+added.length+' 项</h3>':''}
       ${added.map(c=>`<div class="dpField"><b>${c.title}</b><div>${format(c,c.value)}</div></div>`).join('')}
@@ -176,9 +176,9 @@ export function supplement(ctx,target,text='',preferred){
       ${!list.length?'<p>已识别的资料与这家门店一致，无需重复保存。</p>':''}
       <details><summary>查看粘贴原文</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(m.text)}</p></details>
       ${missing?'<small>未识别项不会覆盖原值。可展开原文核对。</small>':''}
-      <p class="sub">保留我的分类、评价、食记、照片和原定位。地址变更后请核对地图位置。</p>
+      <p class="sub">保留我的分类、评价、笔记、照片和原定位。地址变更后请核对地图位置。</p>
       ${btn('dpAgain','重新粘贴','accent full')}`,
-      btn('dpBack',exact.length?'返回':'换门店')+(list.length?btn('dpSave',k<0?'确认添加':'确认补全','solid'):btn('dpExisting','查看该门店','solid')));
+      btn('dpBack',exact.length?'返回':'换门店')+(list.length?btn('dpSave',k<0?'确认添加':'确认更新','solid'):btn('dpExisting','查看该门店','solid')));
     on('dpBack',()=>exact.length?back():doors(shop));on('dpAgain',()=>input());
     if(!list.length)return on('dpExisting',()=>detail(shop,k));
     const save=$('#dpSave');
@@ -205,7 +205,7 @@ export function supplement(ctx,target,text='',preferred){
       const kept=conflicts.filter(c=>!accepted.has(c.key));
       const receipt=applied.map(c=>'<div class="dpField"><b>'+c.title+'</b><div>'+format(c,valueOf(saved,stored,c.key))+'</div></div>').join('')+
         kept.map(c=>'<p class="sub">未勾选，保留原'+c.title+' '+format(c,c.before)+'</p>').join('');
-      sheet(k<0?'已添加门店':'已补全资料',`<h2>${esc(next.name)}</h2><p>${esc(label(stored))}</p>${receipt}`+
+      sheet(k<0?'已添加门店':'资料已更新',`<h2>${esc(next.name)}</h2><p>${esc(label(stored))}</p>${receipt}`+
         btn('dpDone','完成','accent full'),btn('dpUndo','撤销')+btn('dpView','查看档案','solid'));
       on('dpView',()=>detail(next,index));
       on('dpDone',()=>target?detail(next,index):dialog.close());
