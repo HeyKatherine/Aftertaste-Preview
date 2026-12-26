@@ -37,7 +37,7 @@ export function changes(shop,k,entry){
     if(key==='pricePerPerson'&&!Number.isFinite(value))continue;
     if(key==='url'&&old.url&&sameLink(old,entry))continue;
     const shared=key==='pricePerPerson'||key==='subcategory';
-    const before=present(old[key])?old[key]:shared&&k>=0?shop[key]:null;
+    const before=present(old[key])?old[key]:shared&&shop.addresses.length===1&&k===0?shop[key]:null;
     if(key==='name'&&old.name)continue;
     if(present(before)&&String(before).trim()===String(value).trim())continue;
     list.push({key,title,value,before,conflict:present(before)});
@@ -57,6 +57,7 @@ export function applyChanges(shop,k,entry,accepted,newId){
     if(c.key==='url')a.dianpingId=entry.dianpingId||null;
     if((c.key==='pricePerPerson'||c.key==='subcategory')&&next.addresses.length===1)next[c.key]=c.value;
   }
+  next.lastSupplementId=a.id;
   return {next,index};
 }
 export function supplement(ctx,target,text='',preferred){
@@ -153,9 +154,20 @@ export function supplement(ctx,target,text='',preferred){
     on('dpSave',async()=>{
       if(save.disabled||!shops.includes(shop))return;
       save.disabled=true;
-      const {next,index}=applyChanges(shop,k,entry,selected(),k<0?Utils.uuid():null);
+      const accepted=selected();
+      const {next,index}=applyChanges(shop,k,entry,accepted,k<0?Utils.uuid():null);
       if(!await replaceShop(next)){save.disabled=false;return}
-      sheet(k<0?'已添加门店':'已补全资料',`<h2>${esc(next.name)}</h2><p>${esc(label(next.addresses[index]))}</p>`+
+      const saved=await ctx.readSaved(shop.id).catch(()=>null);
+      const stored=saved?.addresses.find(a=>a.id===next.addresses[index].id);
+      const applied=list.filter(c=>!c.conflict||accepted.has(c.key));
+      if(!stored||applied.some(c=>stored[c.key]!==c.value)){
+        sheet('未能核实保存结果','<p>请刷新页面核对门店资料，避免重复添加。</p>');
+        return;
+      }
+      const kept=conflicts.filter(c=>!accepted.has(c.key));
+      const receipt=applied.map(c=>'<div class="dpField"><b>'+c.title+'</b><div>'+format(c,stored[c.key])+'</div></div>').join('')+
+        kept.map(c=>'<p class="sub">未勾选，保留原'+c.title+' '+format(c,c.before)+'</p>').join('');
+      sheet(k<0?'已添加门店':'已补全资料',`<h2>${esc(next.name)}</h2><p>${esc(label(stored))}</p>${receipt}`+
         btn('dpDone','完成','accent full'),btn('dpUndo','撤销')+btn('dpView','查看档案','solid'));
       on('dpView',()=>detail(next,index));
       on('dpDone',()=>target?detail(next,index):dialog.close());
