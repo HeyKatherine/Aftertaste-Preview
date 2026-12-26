@@ -863,7 +863,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换收藏库','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC2 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>使用偏好</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC3 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>使用偏好</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>餐厅整理</h3><div class="block">${row('待补地址 · '+shops.filter(pending).length,'pending')}
     ${row('已移出想去 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('历史心愿','history')}</div>
 

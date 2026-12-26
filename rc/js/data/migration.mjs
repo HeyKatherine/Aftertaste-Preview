@@ -139,6 +139,47 @@ export function project(source, selections = []) {
 // v44 sometimes kept the street in the free-text note. Only split lines
 // traceable to the original merged records. Keep the source for recovery.
 export function separateBranchNotes(shop) {
+  const cleaned=extractAddresses(shop);
+  if(!cleaned.notes||cleaned.addresses.length<2)return cleaned;
+  const rows=cleaned.legacy?.records;
+  const lines=cleaned.notes.split('\n');
+  const groups=new Map();
+  // Match only whole generated lines, never remove free-form branch comments.
+  const source=rows?.length>1?rows:cleaned.addresses;
+  for(const row of source){
+    const prefix='【'+row.name+'】';
+    const matches=lines.flatMap((line,i)=>line.startsWith(prefix)?[i]:[]);
+    if(matches.length!==1)continue;
+    const index=matches[0];
+    const text=lines[index].slice(prefix.length).trim();
+    const rating=cleaned.legacy?.conflicts?.includes('myRating')&&row.myRating||'';
+    const lead=rating?rating+' · ':'';
+    const note=text.slice(lead.length).trim();
+    if(!note||!text.startsWith(lead))continue;
+    if(rows?.length>1){
+      const original=row.notes?.trim();
+      if(!original||!(original===note||cleaned.legacy.branchNotesFixed&&
+        original.split('\n').slice(1).join('\n').trim()===note))continue;
+    }
+    if(cleaned.addresses.some(a=>a.street?.trim()===note))continue;
+    if(!groups.has(note))groups.set(note,[]);
+    groups.get(note).push({index,prefix,rating,name:row.name});
+  }
+  let changed=false;
+  for(const [note,entries] of groups){
+    if(entries.length<2||new Set(entries.map(e=>e.index)).size!==entries.length)continue;
+    const common=entries.length===source.length;
+    if(!common&&!rows?.length)continue;
+    const shared=common?note:'【'+entries.map(e=>e.name).join('、')+'】'+note;
+    for(const {index,prefix,rating} of entries)lines[index]=rating?prefix+rating:null;
+    const first=entries[0].index;
+    lines[first]=[shared,lines[first]].filter(Boolean).join('\n');
+    changed=true;
+  }
+  return changed?{...cleaned,notes:lines.filter(line=>line!==null).join('\n')}:cleaned;
+}
+
+function extractAddresses(shop) {
   const rows=shop.legacy?.records;
   if(!Array.isArray(rows)||rows.length<2||!shop.notes||shop.legacy.branchNotesFixed)return shop;
   const lines=shop.notes.split('\n');
