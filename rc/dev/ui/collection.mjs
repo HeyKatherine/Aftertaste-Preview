@@ -54,7 +54,7 @@ export function searchLibrary(shops,{query,library,sort},renames={}){
   return {hits,related,reasons};
 }
 
-export function recorded(r,date,rating,today,note='') {
+export function recorded(r,date,rating,today,note='',photoIds=[]) {
   if(date!==null){
     const parsed=new Date(date+'T00:00:00Z');
     if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date||date>today)
@@ -65,13 +65,31 @@ export function recorded(r,date,rating,today,note='') {
   const {status,myRating,visitCount=0,lastVisitAt=null,visitDates=[]}=r;
   const before={status,myRating,visitCount,lastVisitAt,visitDates};
   const text=note.trim();
-  const visitNotes=text?[...(r.visitNotes||[]),{date,text}]:r.visitNotes;
+  const hasNote=!!(text||photoIds.length);
+  const entry=photoIds.length?{date,text,photoIds:[...photoIds]}:{date,text};
+  const visitNotes=hasNote?[...(r.visitNotes||[]),entry]:r.visitNotes;
   // Only a first visit from the wishlist can set the overall rating.
   const overall=status==='wishlist'?rating:myRating;
-  return {...r,status:'visited',myRating:overall,visitCount:visitCount+1,
+  return {...withVisitPhotos(r,photoIds),status:'visited',myRating:overall,visitCount:visitCount+1,
     lastVisitAt:date&&(!lastVisitAt||date>lastVisitAt)?date:lastVisitAt,
     visitDates:date?[...visitDates,date]:visitDates,
-    visitNotes,undoVisit:{before,date,rating:overall,hasNote:!!text}};
+    visitNotes,undoVisit:{before,date,rating:overall,hasNote}};
+}
+// The album owns the bytes. A visit only references photo IDs, in its own order.
+function withVisitPhotos(r,ids){
+  if(!ids.length)return r;
+  return {...r,photos:[...new Set([...(r.photos||[]),...ids])]};
+}
+export function editVisitNote(r,index,text,photoIds){
+  const visitNotes=r.visitNotes.slice();
+  const next={...withVisitPhotos(r,photoIds),visitNotes};
+  if(text.trim()||photoIds.length){
+    visitNotes[index]={...visitNotes[index],text:text.trim(),photoIds:[...photoIds]};
+  }else{
+    if(index===visitNotes.length-1&&r.undoVisit?.hasNote)next.undoVisit={...r.undoVisit,hasNote:false};
+    visitNotes.splice(index,1);
+  }
+  return next;
 }
 export function undoVisit(r){
   if(!r.undoVisit)return r;

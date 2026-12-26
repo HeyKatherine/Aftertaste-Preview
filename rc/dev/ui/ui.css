@@ -624,3 +624,15 @@ dialog.record{--stock:#fffbef;--paper:#ffe27c;--ink:#24231d;--sub:#665e50;--card
 #geo.cross #move{bottom:10px}
 #geo:has(.leaflet-container) .tile-status{max-width:55%}
 .discover:has(#nearby:is([data-mode=preview],[data-mode=expanded])) .mapOverview{right:56px}
+
+/* Visit photos share the restaurant album without changing its cover. */
+#pictures.visitGrid{grid-template-columns:repeat(3,minmax(0,1fr))}
+#pictures.visitGrid .removePhoto{opacity:1;pointer-events:auto;top:auto;bottom:5px;right:5px;font-size:12px}
+.reuse summary{color:var(--coral);padding:12px 0;cursor:pointer}
+.reuse .photoRow button{position:relative}
+.reuse button[aria-pressed=true]::after{content:'✓';position:absolute;inset:5px 5px auto auto;width:25px;line-height:25px;border-radius:50%;color:#222;background:var(--sun)}
+.journalEntry{border-top:1px dashed var(--line)}
+.journalEntry header{margin:0}
+.journalEntry header button{padding-right:0;font-size:13px}
+.journalEntry .photoRow{margin:0}
+.journalEntry img{width:80px;height:80px}

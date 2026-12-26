@@ -28,6 +28,8 @@ function validate(m){
     if(r.undoVisit?.hasNote!=null)check(typeof r.undoVisit.hasNote==='boolean'&&(!r.undoVisit.hasNote||r.visitNotes?.length));
     check(r.visitCount==null||Number.isSafeInteger(r.visitCount)&&r.visitCount>=0);
     check(strings(r.photos)&&r.photos.every(Boolean)&&(!r.coverId||r.photos.includes(r.coverId)),'照片或封面引用异常');
+    for(const n of r.visitNotes||[])if(n.photoIds!=null)
+      check(strings(n.photoIds)&&new Set(n.photoIds).size===n.photoIds.length&&n.photoIds.every(id=>r.photos.includes(id)),'到访笔记的照片引用异常');
     check(Array.isArray(r.addresses));
     if(r.legacy?.records)check(Array.isArray(r.legacy.records)&&r.legacy.records.every(x=>object(x)&&(x.notes==null||typeof x.notes==='string')));
     if(r.undoVisit)check(object(r.undoVisit.before)&&['visited','wishlist'].includes(r.undoVisit.before.status)&&
@@ -51,6 +53,7 @@ export function snapshot(model,light=false){
     r.photos??=[];
     if(light){
       r.photos=[];r.coverId=null;
+      for(const n of r.visitNotes||[])delete n.photoIds;
       for(const old of r.legacy?.records||[]){old.photos=[];delete old.coverId}
     }
   }
