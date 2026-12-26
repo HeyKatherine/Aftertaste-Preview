@@ -6,9 +6,9 @@ import {upgrade} from './upgrade.mjs?v=7b';
 import {createMap,guangzhou} from './map.mjs?v=6b';
 import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs?v=7h';
 import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
-import {collect} from './collect.mjs?v=7h';
+import {collect,branchSearch} from './collect.mjs?v=7h';
 import {parseShare,categoryFor,dpURL,dianpingAppURL} from '../../js/services/dianping.mjs?v=7f';
-import {configure,configured,search,publicPlaces} from '../../js/services/places.mjs';
+import {configure,configured,remembered,rememberConfig,search,publicPlaces} from '../../js/services/places.mjs';
 import { ratingName, locationLabel, label, modes, matches, sorts, searchLibrary, recorded, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs?v=7i';
 
 const $ = s => document.querySelector(s);
@@ -967,7 +967,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC8 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC9 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('待补位置 · '+shops.filter(pending).length,'pending')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
 
@@ -1093,12 +1093,14 @@ function addMenu(){
 }
 function manage(r){
   sheet('管理门店',`<h2>${esc(r.name)}</h2><p class="sub">共 ${r.addresses.length} 家 · 评价、照片和笔记共享</p>`+
+    button('搜索同品牌门店','searchBranches:'+r.id,'solid full')+
+    button('粘贴点评分享','pasteBranch:'+r.id,'choice light')+
     r.addresses.map((a,i)=>`<section class="journalNote"><b>${esc(locationLabel(a).title)}</b>
      <p>${esc(locationLabel(a).line)}</p>
      <div class="row between">${button('编辑','editAddr:'+r.id+':'+i,'light')}
      ${button(a.location?'校正位置':'补定位','pinAddress:'+r.id+':'+i,'accent')}
      ${button('移除','removeAddr:'+r.id+':'+i,'sub')}</div></section>`).join(''),
-    button('返回档案','detail:'+r.id,'light')+button('＋ 添加门店','address:'+r.id,'solid'));
+    button('返回档案','detail:'+r.id,'light')+button('手动添加','manualBranch:'+r.id,'light'));
   dialog.classList.add('editing');
 }
 function openCollect(target,editing,raw,manual=false){
@@ -1123,10 +1125,13 @@ function openCollect(target,editing,raw,manual=false){
   }},target,editing,raw);
 }
 function preferences(){
-  sheet('地图和剪贴板',`<h3>高德地图 · ${configured()?'已配置':'未配置'}</h3>
-    <p class="sub">使用 Web 端 JS API。配置只在本标签页有效。配置后粘贴分享时，会将店名、城市和地址关键词发给高德查询。更改配置将刷新页面。</p>
+  sheet('地图和剪贴板',`<h3>高德地图 · ${remembered()?'本机已记住':configured()?'本次已配置':'未配置'}</h3>
+    <p class="sub">使用 Web 端 JS API。配置后粘贴分享时，会将店名、城市和地址关键词发给高德查询。更改配置将刷新页面。</p>
     <label>高德 Key<input type="password" id="key" autocomplete="off"></label>
     <label>安全密钥<input type="password" id="code" autocomplete="off"></label>
+    <label><input type="checkbox" id="rememberMap" ${remembered()?'checked':''}> 在本机记住高德配置</label>
+    <small>勾选后，Key 和安全密钥将保存在当前浏览器，不随备份导出。请仅在个人设备上开启。${configured()?'留空可沿用原配置。':''}</small>
+    <p id="mapConfigError" role="alert" class="accent"></p>
     ${configured()?button('移除高德配置','unconfigure','accent'):''}
     <h3>剪贴板</h3><label><input id="auto" type="checkbox" ${model.auto?'checked':''}> 进入食单时识别点评分享</label>
     <p class="sub">仅在浏览器已授权时自动识别，不自动收藏。也可将点评分享直接粘贴到食单搜索框。</p>`,
@@ -1282,6 +1287,11 @@ const actions={
     if(shops.some(s=>s.name===r.name)&&!confirm('已有同名餐厅，仍恢复为单独一家吗？'))return;
     model.removed.splice(i,1);shops.unshift(r);if(!await persist())return;save();toast('已恢复到食单');
   },
+  searchBranches:(id,k,r)=>{
+    collectActions=branchSearch({sheet,button,esc,manage,replaceShop},r);
+  },
+  manualBranch:(id,k,r)=>openCollect(r,null,'',true),
+  pasteBranch:(id,k,r)=>{openCollect(r);collectActions.paste()},
   address:(id,k,r)=>openCollect(r),
   editAddr:(id,k,r)=>openCollect(r,r.addresses[k]),
   removeAddr:async(id,k,r)=>{
@@ -1312,12 +1322,19 @@ const actions={
   backup:()=>upgrade({dialog,sheet,esc,install:unavailable?null:install,copies:keys.length}),
   preferences,
   configure:async()=>{
+    const key=$('#key').value.trim(), code=$('#code').value.trim(), keep=$('#rememberMap').checked;
+    if(!key&&(code||keep&&!configured()))return $('#mapConfigError').textContent='请填写高德 Key';
     model.auto=$('#auto').checked;if(!await persist())return;
-    const key=$('#key').value.trim();
-    if(key)configure(key,$('#code').value.trim());
+    try{
+      if(key)configure(key,code,keep);
+      else if(remembered()!==keep)rememberConfig(keep);
+    }catch{return $('#mapConfigError').textContent='无法保存配置，请检查浏览器存储权限。'}
     save();toast('设置已保存');
   },
-  unconfigure:()=>{configure('','');save();},
+  unconfigure:()=>{
+    try{configure('','');save();toast('已移除高德配置')}
+    catch{$('#mapConfigError').textContent='无法移除，请检查浏览器存储权限。'}
+  },
   theme:()=>choices('外观',themeNames,themes.indexOf(theme),'setTheme'),
   setTheme:i=>savePreference(defaultRadius,themes[i]),
   defaultRange:()=>choices('默认找店范围',radii.map(rangeText),radii.indexOf(defaultRadius),'setDefaultRange'),

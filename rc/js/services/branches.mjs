@@ -45,3 +45,14 @@ export function exactMatch(a,b) {
     sameBranch(a,b) ||
     (a.street && norm(a.street)===norm(b.street)));
 }
+
+// Legacy imports often keep the full brand and branch in the name.
+export function knownBranch(addresses,entry,brand){
+  return addresses.some(a=>{
+    if(sameAddress(a,entry))return true;
+    const [base,branch]=splitName(a.name||'');
+    if(!branch||!norm(base).startsWith(norm(brand)))return false;
+    return sameBranch({...a,name:branch},entry)&&
+      (!a.city||!entry.city||norm(a.city).replace(/市$/,'')===norm(entry.city).replace(/市$/,''));
+  });
+}

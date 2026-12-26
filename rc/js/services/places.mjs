@@ -1,15 +1,33 @@
-// Config is scoped to this tab and is never included in the collection.
+// Store separately from all collections and backups. Preserve existing tab-only settings.
 const token='aftertaste-rc9b-map';
-export const configured=()=>!!sessionStorage.getItem(token);
+function read(persistent){
+  try{
+    const data=JSON.parse((persistent?localStorage:sessionStorage).getItem(token));
+    if(typeof data?.key==='string'&&data.key)return data;
+  }catch{}
+}
+const settings=()=>read(true)||read(false);
+export const configured=()=>!!settings();
+export const remembered=()=>!!read(true);
 let sdk,loadedKey;
-export function configure(key,securityCode) {
-  if(key)sessionStorage.setItem(token,JSON.stringify({key,securityCode}));
-  else sessionStorage.removeItem(token);
-  if (loadedKey) location.reload();
+export function configure(key,securityCode,remember=false) {
+  const previous=settings();
+  if(key){
+    (remember?localStorage:sessionStorage).setItem(token,JSON.stringify({key,securityCode}));
+    (remember?sessionStorage:localStorage).removeItem(token);
+  }else{
+    localStorage.removeItem(token);
+    sessionStorage.removeItem(token);
+  }
+  if(loadedKey&&(!key||key!==loadedKey||securityCode!==previous?.securityCode))location.reload();
+}
+export function rememberConfig(remember){
+  const saved=settings();
+  if(saved)configure(saved.key,saved.securityCode,remember);
 }
 function load() {
   if (sdk) return sdk;
-  const {key,securityCode}=JSON.parse(sessionStorage.getItem(token)||'{}');
+  const {key,securityCode}=settings()||{};
   if(!key)throw new Error('请先配置高德地图');
   loadedKey=key;
   window._AMapSecurityConfig={securityJsCode:securityCode};
