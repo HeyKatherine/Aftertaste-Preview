@@ -544,3 +544,12 @@ dialog.record{--stock:#fffbef;--paper:#ffe27c;--ink:#24231d;--sub:#665e50;--card
 .bkDownload{display:grid;place-items:center;border-radius:24px;background:var(--sun);color:#211e16;text-decoration:none;font-weight:650}
 .bk progress{width:100%;accent-color:var(--ink)}
 .bk .sub{font-size:13px;line-height:1.6}
+
+/* Fade the nearby list inside its own scrollport, in both themes. */
+#nearby .scrollList{
+  --fade:clamp(32px,6dvh,60px);
+  -webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 max(45%,100% - var(--fade)),transparent 100%);
+  mask-image:linear-gradient(to bottom,#000 0%,#000 max(45%,100% - var(--fade)),transparent 100%);
+  scroll-padding-bottom:var(--fade);
+}
+#nearby .scrollList::after{content:"";display:block;height:var(--fade);pointer-events:none}

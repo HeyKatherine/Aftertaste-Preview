@@ -643,15 +643,36 @@ function results() {
 }
 
 const photoUrls=new Map();
+const storedPhoto=id=>inTrial?trialPhoto(id,trialKey):readPhoto(id);
 function loadPhoto(img){
   const id=img.dataset.photo;
   if(!photoUrls.has(id)){
-    photoUrls.set(id,(inTrial?trialPhoto(id,trialKey):readPhoto(id)).then(blob=>blob&&URL.createObjectURL(blob)).catch(()=>null));
+    photoUrls.set(id,storedPhoto(id).then(blob=>blob&&URL.createObjectURL(blob)).catch(()=>null));
   }
-  photoUrls.get(id).then(url=>{
-    if(!img.isConnected)return;
-    if(url)img.src=url;
-    else img.alt='照片不可用';
+  const pending=photoUrls.get(id);
+  const valid=()=>img.isConnected&&img.dataset.photo===id;
+  const unavailable=()=>{
+    if(!valid())return;
+    img.onerror=null;
+    const r=shops.find(r=>r.photos?.includes(id));
+    if(img.classList.contains('art'))img.outerHTML=dishArt(r?.cuisine);
+    else img.replaceWith(document.createTextNode('照片无法读取，请在备份与恢复中选择原完整备份修复照片。'));
+  };
+  pending.then(url=>{
+    if(!valid())return;
+    if(!url)return unavailable();
+    img.onerror=async()=>{
+      // Retry without a blob URL for WebKit and file-backed IndexedDB records.
+      img.onerror=unavailable;
+      try{
+        const blob=await storedPhoto(id);
+        const reader=new FileReader();
+        reader.onerror=unavailable;
+        reader.onload=()=>{if(valid())img.src=reader.result};
+        reader.readAsDataURL(blob);
+      }catch{unavailable()}
+    };
+    img.src=url;
   });
 }
 const covers=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
@@ -842,7 +863,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换收藏库','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC · 独立验收库。修改不会同步到体验版或旧版。</p><h3>使用偏好</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC2 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>使用偏好</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>餐厅整理</h3><div class="block">${row('待补地址 · '+shops.filter(pending).length,'pending')}
     ${row('已移出想去 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('历史心愿','history')}</div>
 

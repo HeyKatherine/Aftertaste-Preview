@@ -58,6 +58,33 @@ export function restoreCopy({model,photos,hash,date,full},another=false){
   return writeCopy({...model,createdAt:new Date().toISOString(),restoredFrom:date,
     restoredKind:full?'full':'text',auto:false},photos,key).then(()=>key);
 }
+// Photo IDs are immutable. Only refresh still-referenced IDs from this exact backup.
+export function repairPhotos({hash,full,photos},key){
+  if(!full||!photos.size||!key.startsWith('restore-'+hash)||!(/^[a-f0-9]{64}$/).test(hash))
+    throw Error('请使用创建这个副本时的完整备份');
+  return transaction(['library','images'],'readwrite',(tx,fail)=>{
+    const request=tx.objectStore('library').get(key);
+    request.onsuccess=()=>{
+      try{
+        const model=request.result.model;
+        const ids=new Set([...model.shops,...(model.removed||[])].flatMap(r=>r.photos));
+        const images=tx.objectStore('images');
+        let count=0;
+        for(const [id,blob] of photos){
+          if(!ids.has(id))continue;
+          const target=imageKey(key,id);
+          images.put(blob,target);
+          const read=images.get(target);
+          read.onsuccess=()=>{
+            if(!(read.result instanceof Blob)||read.result.size!==blob.size)fail(Error('照片修复核对失败'));
+          };
+          count++;
+        }
+        if(!count)fail(Error('没有仍被此收藏库使用的原照片'));
+      }catch(e){fail(e)}
+    };
+  });
+}
 function writeCopy(model,photos,key){
   return transaction(['library','images'],'readwrite',(tx,fail)=>{
     const library=tx.objectStore('library');

@@ -1,5 +1,5 @@
 import {snapshot,summary,pack,unpack,fingerprint} from '../../js/data/backup.mjs';
-import {restoreCopy,loadTrial} from '../../js/data/trial.mjs?v=8';
+import {repairPhotos,restoreCopy,loadTrial} from '../../js/data/trial.mjs?v=8';
 const size=n=>n<1048576?Math.ceil(n/1024)+' KB':(n/1048576).toFixed(1)+' MB';
 const date=t=>new Date(t).toLocaleString('zh-CN',{hour12:false});
 const recordKey=key=>'aftertaste.rc9b.backup.'+(key||'original');
@@ -112,6 +112,7 @@ export function backupPanel({model,key,title,read,checkCurrent,switchLibrary,she
     try{
       const data=await unpack(file,progress);
       const existingKey='restore-'+data.hash;
+      const repairKey=key?.startsWith(existingKey+'-')?key:existingKey;
       const existing=await loadTrial(existingKey);
       const estimate=await navigator.storage?.estimate?.().catch(()=>null);
       if(!live())return;
@@ -122,9 +123,18 @@ export function backupPanel({model,key,title,read,checkCurrent,switchLibrary,she
         '<h3>当前库 · '+esc(title)+'</h3>'+totals(current())+
         '<p>'+(duplicate?'该文件已经恢复过。'+(edited?'原恢复副本后来有修改，可另存一份文件中的原始状态。':'可直接打开已有副本，无需重复导入。'):'将创建新副本，原库保留。完成后可从「我的 → 切换收藏库」返回。')+'</p>'+
         (estimate?.quota-estimate?.usage<file.size?'<p class="accent">预计空间不足，建议先腾出空间。</p>':'')+
+        (duplicate&&data.photos.size?btn('bkRepair','仅修复照片','light full')+
+          '<small>从这份备份重新写入'+(repairKey===key?'当前':'对应的已恢复')+'副本中仍在使用的原照片。保留编辑、新增照片和封面顺序。</small>':'')+
         (edited?btn('bkAnother','仍要从文件新建副本','light full'):''),
         btn('bkBack','取消')+btn('bkRestore',duplicate?'打开已有副本':'确认恢复为新副本','solid'));
       $('#bkRestore').onclick=()=>duplicate?switchLibrary(existingKey):restore(data);
+      if($('#bkRepair'))$('#bkRepair').onclick=async()=>{
+        const live=page('正在修复照片','<p>请保持页面打开…</p>');
+        try{
+          await repairPhotos(data,repairKey);
+          if(live())switchLibrary(repairKey);
+        }catch(e){if(live())error(e)}
+      };
       if(edited)$('#bkAnother').onclick=()=>restore(data,true);
     }catch(e){if(live())error(e)}
   }

@@ -98,7 +98,9 @@ export async function unpack(file,progress=()=>{}){
   for(const [i,entry] of data.photos.entries()){
     progress(i+1,keys.length);
     check(entry?.id===keys[i]&&Number.isSafeInteger(entry.size)&&entry.size>0&&pos+entry.size<=file.size,'照片缺失或文件被截断');
-    const blob=file.slice(pos,pos+entry.size,entry.type);
+    // Do not persist file slices that may depend on the iOS file provider after reload.
+    const bytes=await file.slice(pos,pos+entry.size).arrayBuffer();
+    const blob=new Blob([bytes],{type:entry.type});
     check(await photoHash(blob)===entry.hash,'照片校验失败，文件可能已损坏');
     photos.set(entry.id,blob);pos+=entry.size;
   }
