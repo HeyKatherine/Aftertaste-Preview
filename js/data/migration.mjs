@@ -106,7 +106,7 @@ export function project(source, selections = []) {
       const line = [rating, r.notes].filter(Boolean).join(' · ');
       return line && merged ? '【' + r.name + '】' + line : line;
     }).filter(Boolean).join('\n');
-    return {
+    return separateBranchNotes({
       id, name: merged ? head.brand.trim() : head.name, addresses,
       status: rows.some(r => r.status === 'approved') ? 'visited' : 'wishlist',
       myRating: one(values(rows,'myRating')) || '',
@@ -118,7 +118,7 @@ export function project(source, selections = []) {
       lastVisitAt: values(rows,'lastVisitAt').sort().pop() || null,
       visitCount: rows.reduce((n,r) => n + (r.visitCount || 0), 0),
       legacy: { conflicts, records: rows },
-    };
+    });
   });
   const wishes = source.wishes.map(w => {
     const ref = mapping.get(w.linkedRestaurantId);
@@ -134,4 +134,40 @@ export function project(source, selections = []) {
   requireValue(mapping.size === counts.before && counts.addresses === counts.before &&
     counts.links === list(source.restaurants,'links').length, '核对失败，停止迁移');
   return { version: 2, restaurants, wishes, counts, report };
+}
+
+// v44 sometimes kept the street in the free-text note. Only split lines
+// traceable to the original merged records. Keep the source for recovery.
+export function separateBranchNotes(shop) {
+  const rows=shop.legacy?.records;
+  if(!Array.isArray(rows)||rows.length<2||!shop.notes||shop.legacy.branchNotesFixed)return shop;
+  const lines=shop.notes.split('\n');
+  const replacements=new Map();
+  for(const row of rows){
+    const address=shop.addresses.find(a=>a.id===row.id);
+    if(!address||!row.notes)continue;
+    const prefix='【'+row.name+'】';
+    const rating=shop.legacy.conflicts?.includes('myRating')&&row.myRating||'';
+    const first=row.notes.split('\n')[0], street=first.trim();
+    const existing=address.street?.trim();
+    if(!street||existing&&existing!==street)continue;
+    if(!existing){
+      // Require a street number and a location-like ending. Leave ambiguous prose alone.
+      if(!/^[^，。！？；！、,;!?\n]{1,36}(?:路|街|道|巷|里|弄|村|段|坊|横街|马路)[东西南北一二三四五六七八九十中段\s-]*\d+(?:[-之号]\d+)*号/.test(street)||
+        !/(?:号|楼|层|铺|室|座|栋|门|口|侧|旁|附近|店|自编\d+[)）]|[A-Za-z]\d+)$/u.test(street)||
+        /喜欢|推荐|回访|排队|好吃|难吃|服务|味道|不错|打卡|不去|想去|一般|踩雷/.test(street))continue;
+    }
+    const generated=prefix+(rating?rating+' · ':'')+first;
+    const i=lines.indexOf(generated);
+    if(i<0||lines.lastIndexOf(generated)!==i)continue;
+    const rest=row.notes.split('\n').slice(1);
+    if(rest.some((s,j)=>lines[i+1+j]!==s))continue;
+    lines[i]=rating?prefix+rating:rest.length?prefix+lines[i+1]:null;
+    if(!rating&&rest.length)lines[i+1]=null;
+    replacements.set(address.id,street);
+  }
+  if(!replacements.size)return shop;
+  return {...shop,legacy:{...shop.legacy,branchNotesFixed:true},
+    notes:lines.filter(line=>line!==null).join('\n').trim(),
+    addresses:shop.addresses.map(a=>replacements.has(a.id)&&!a.street?.trim()?{...a,street:replacements.get(a.id)}:a)};
 }

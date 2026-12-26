@@ -1,4 +1,4 @@
-import {analyse,checkPhotos,review} from '../../js/data/review.mjs';
+import {analyse,checkPhotos,review} from '../../js/data/review.mjs?v=7b';
 
 export function upgrade({dialog,sheet,esc,install,copies=0}){
   sheet('旧版备份迁移预览','<div class="upgrade"></div>');

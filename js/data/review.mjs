@@ -1,4 +1,4 @@
-import {preview,project} from './migration.mjs';
+import {preview,project} from './migration.mjs?v=7b';
 import {splitName} from '../services/dianping.mjs';
 import {normalizePhoto} from './db.mjs';
 

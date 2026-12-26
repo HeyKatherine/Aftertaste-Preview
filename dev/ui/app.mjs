@@ -1,5 +1,6 @@
+import {separateBranchNotes} from '../../js/data/migration.mjs?v=7b';
 import {loadTrial,createTrial,updateTrial,trialPhoto,trialKeys} from '../../js/data/trial.mjs?v=6';
-import {upgrade} from './upgrade.mjs?v=6';
+import {upgrade} from './upgrade.mjs?v=7b';
 import {createMap,guangzhou} from './map.mjs?v=6b';
 import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs';
 import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
@@ -50,7 +51,8 @@ async function libraries(){
 }
 const model=inTrial?trial.model:JSON.parse(saved||'null')||
   {shops:[],categories:Constants.CUISINES.slice(),rules:{},renames:{},auto:false};
-const shops=model.shops;
+const shops=model.shops=model.shops.map(separateBranchNotes);
+if(model.removed)model.removed=model.removed.map(separateBranchNotes);
 let collectActions={};
 
 async function persist(added=[],removed=[]){
@@ -874,7 +876,7 @@ function detail(r,index){
     ${gallery?`<div class="film"><div class="gallery">${gallery}</div>${photos.length>1?'<span id="pageNum"></span>':''}</div>`:`<div class="bigDish">${cover(r)}</div>`}
     <div class="row between passName"><div class="grow"><h1>${esc(r.name)}</h1><small>${esc([r.cuisine,cost(r)].filter(Boolean).join(' · '))}</small></div>${mark(label(r))}</div>
     <section id="branchSlot"></section>
-    ${r.notes||tags.length?`<section class="memo"><h3>${wish?'收藏理由':'我的食记'}</h3>
+    ${r.notes||tags.length?`<section class="memo">${r.notes?'<h3>'+(wish?'收藏理由':'我的食记')+'</h3>':''}
     ${r.notes?'<p>'+esc(r.notes)+'</p>':''}<div class="wrap">${tags.map(t=>'<span class="badge">'+esc(t)+'</span>').join('')}</div></section>`:''}
     <section class="row between stamp"><span class="grow">${esc(visitInfo(r)||'想去')}</span>${button(wish?'我吃过了':'＋ 再次到访','visit:'+r.id,'light pill')}</section>
     </article><dialog id="branches" aria-label="选择门店"></dialog>`, ' ');
