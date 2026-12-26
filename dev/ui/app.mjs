@@ -1,11 +1,11 @@
-import {identify,supplement} from './supplement.mjs?v=7f';
+import {identify,supplement,shareDefaults,branchFacts} from './supplement.mjs?v=7g';
 import {separateBranchNotes} from '../../js/data/migration.mjs?v=7b';
 import {loadTrial,createTrial,updateTrial,trialPhoto,trialKeys} from '../../js/data/trial.mjs?v=6';
 import {upgrade} from './upgrade.mjs?v=7b';
 import {createMap,guangzhou} from './map.mjs?v=6b';
 import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs?v=7c';
 import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
-import {collect} from './collect.mjs?v=7f';
+import {collect} from './collect.mjs?v=7g';
 import {parseShare,categoryFor,dpURL} from '../../js/services/dianping.mjs?v=7f';
 import {configure,configured,search,publicPlaces} from '../../js/services/places.mjs';
 import { label, modes, matches, sorts, searchLibrary, recorded, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs';
@@ -52,8 +52,8 @@ async function libraries(){
 }
 const model=inTrial?trial.model:JSON.parse(saved||'null')||
   {shops:[],categories:Constants.CUISINES.slice(),rules:{},renames:{},auto:false};
-const shops=model.shops=model.shops.map(separateBranchNotes);
-if(model.removed)model.removed=model.removed.map(separateBranchNotes);
+const shops=model.shops=model.shops.map(separateBranchNotes).map(shareDefaults);
+if(model.removed)model.removed=model.removed.map(separateBranchNotes).map(shareDefaults);
 let collectActions={};
 
 async function persist(added=[],removed=[]){
@@ -233,7 +233,7 @@ function singlePlace({shop:r,address:a,index:k,meters,price},count){
   const photos=(r.photos||[]).map((id,i)=>button(image(id),'photo:'+r.id+':'+i,'','aria-label="查看照片 '+(i+1)+'"')).join('');
   const info=drawer.expanded?`<div class="placeBody">
     ${photos?'<div class="stripPhotos">'+photos+'</div>':''}
-    <div class="row"><div class="grow">${name}<small>${esc([cost({pricePerPerson:price}),a.dianpingRating&&'点评 '+a.dianpingRating].filter(Boolean).join(' · '))}</small></div>${mark(label(r))}</div>
+    <div class="row"><div class="grow">${name}<small>${esc([cost({pricePerPerson:price}),ratingText(r,a)].filter(Boolean).join(' · '))}</small></div>${mark(label(r))}</div>
     ${r.notes?'<p>'+esc(r.notes)+'</p>':''}
     <div class="wrap">${(r.dishes||[]).map(t=>'<span class="badge">'+esc(t)+'</span>').join('')}</div>
     <div class="where"><b>${esc(a.name||'门店地址')}</b><small>${esc([a.city,a.district,a.street].filter(Boolean).join(' · ')||'已标记位置')}</small></div></div>`:
@@ -861,17 +861,23 @@ function preferredAddress(r){
   return r.addresses.find(a=>a.id!=null&&a.id===r.lastSupplementId)||nearby(r)[0]||
     r.addresses.find(a=>a.dianpingRating||a.pricePerPerson)||r.addresses[0];
 }
-function dpFacts(a){
-  return [a?.dianpingRating&&'点评 '+a.dianpingRating,a&&cost(a),a?.subcategory].filter(Boolean).join(' · ');
+function ratingText(r,address){
+  const rating=address?.dianpingRating||r.dianpingRating;
+  return rating?'点评 '+rating+(r.addresses.length>1&&!address?.dianpingRating?'（共用）':''):'';
+}
+function dpFacts(r,address){
+  const a=branchFacts(r,address);
+  return [ratingText(r,address),cost(a),a?.subcategory].filter(Boolean).join(' · ');
 }
 function updateBranch(r,k){
   const a=r.addresses[k],multi=r.addresses.length>1;
   recordView.key=a?.id;
+  const facts=branchFacts(r,a);
   const addr=a&&[a.city,a.district,a.street].filter(Boolean).join(' · ');
   const title=a?(multi?(a.name||a.street||'门店'):(addr||a.name||'门店位置')):'补充门店地址';
   const info=a?[multi&&addr!==title&&addr,!a.location?'待定位':state.origin?'距'+reference()+' '+fmt(distance(a)):'',
-    a.subcategory].filter(Boolean).join(' · '):'';
-  $('#profileFacts').textContent=[r.cuisine,cost(a?.pricePerPerson?a:r),a?.dianpingRating&&'点评 '+a.dianpingRating].filter(Boolean).join(' · ');
+    facts.subcategory].filter(Boolean).join(' · '):'';
+  $('#profileFacts').textContent=[r.cuisine,cost(facts),ratingText(r,a)].filter(Boolean).join(' · ');
   const id=r.id+':'+k;
   $('#branchSlot').innerHTML=button(icon('pin',20)+`<span class="grow">${esc(title)}<small>${esc(info)}</small></span>`+
     (multi?`<span>${r.addresses.length} 家</span>`+icon('down',15):icon('next',15)),
@@ -886,7 +892,7 @@ function branches(r){
   const popup=$('#branches');
   const rows=r.addresses.map((a,k)=>({a,k,d:distance(a)})).sort((x,y)=>(x.d??Infinity)-(y.d??Infinity));
   popup.innerHTML=`<div class="sheet-head row between"><h2>选择门店</h2>${button('关闭','closeBranches')}</div>
-    <div class="content">${rows.map(({a,k,d})=>button(`<span class="grow">${esc(a.name||a.street||'门店')}<small>${esc([a.city,a.district,a.street,dpFacts(a)].filter(Boolean).join(' · '))}</small></span>`+
+    <div class="content">${rows.map(({a,k,d})=>button(`<span class="grow">${esc(a.name||a.street||'门店')}<small>${esc([a.city,a.district,a.street,dpFacts(r,a)].filter(Boolean).join(' · '))}</small></span>`+
       (fmt(d)||(!a.location?'待定位':''))+(a.id===recordView.key?icon('check'):''),'chooseBranch:'+r.id+':'+k,'branchLine full '+(a.id===recordView.key?'chosen':''))).join('')}</div>
     <footer>${button('管理门店','manage:'+r.id,'solid full')}</footer>`;
   popup.showModal();
@@ -956,7 +962,7 @@ function addMenu(){
 function manage(r){
   sheet('管理门店',`<h2>${esc(r.name)}</h2><p class="sub">共 ${r.addresses.length} 家 · 评价、照片和笔记共享</p>`+
     r.addresses.map((a,i)=>`<section class="journalNote"><b>${esc(a.name||a.street||'门店')}</b>
-     <p>${esc([a.city,a.district,a.street].filter(Boolean).join(' · '))}</p><small>${esc(dpFacts(a))}</small>
+     <p>${esc([a.city,a.district,a.street].filter(Boolean).join(' · '))}</p><small>${esc(dpFacts(r,a))}</small>
      <div class="row between">${button('编辑','editAddr:'+r.id+':'+i,'light')}
      ${button(a.location?'校正位置':'补定位','pinAddress:'+r.id+':'+i,'accent')}
      ${button('移除','removeAddr:'+r.id+':'+i,'sub')}</div></section>`).join(''),
@@ -972,6 +978,7 @@ function openCollect(target,editing,raw,manual=false){
       return ()=>picker.map.getCenter().wrap();
     },
     async commit(r,index){
+    r=shareDefaults(r);
     const previous=shops.findIndex(x=>x.id===r.id);
     const before=shops[previous];
     if(previous<0)shops.unshift(r);else shops[previous]=r;

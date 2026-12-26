@@ -293,6 +293,9 @@ export function collect(ctx,target,editing,raw=''){
     $('#name').value=target.name;
     $('#city').value=editing ? editing.city||inferCity({...editing,branch:editing.name||'',street:editing.street||'',district:editing.district||'',url:editing.url},shops) : target.addresses.find(a=>a.city)?.city||'';
     $('#category').value=target.cuisine;
+    for(const [field,value] of [['price',target.pricePerPerson],['stars',target.dianpingRating],['subcategory',target.subcategory]]){
+      if(value)$('#'+field).placeholder='共用 '+value;
+    }
     if(editing){
       $('#branch').value=editing.name||'';$('#district').value=editing.district||'';
       $('#street').value=editing.street||'';$('#price').value=editing.pricePerPerson||'';
