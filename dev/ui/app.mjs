@@ -9,6 +9,7 @@ import {configure,configured,search,publicPlaces} from '../../js/services/places
 import { label, modes, matches, sorts, searchLibrary, recorded, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs';
 
 const $ = s => document.querySelector(s);
+let recordView=null;
 const main = $('main'), dialog = $('dialog');
 const esc = value => String(value).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const storage='aftertaste.v2.collection.preview';
@@ -84,6 +85,7 @@ function chips(list,value,action) {
   return '<div class="chips">'+list.map((n,i)=>button(esc(n),action+':'+i,n===value?'on':'','aria-pressed="'+(n===value)+'"')).join('')+'</div>';
 }
 function sheet(title,body,footer='') {
+  if(recordView&&dialog.classList.contains('record'))recordView.scroll=dialog.scrollTop;
   dialog.classList.remove('record','editing','albumOnly','collecting','launch','filterPanel','drawing','categoryPanel');
   picker?.destroy();picker=null;
   dialog.oninput=null;collectActions={};
@@ -554,7 +556,7 @@ function showCard(){
   card.querySelector('[data-act^="detail:"]').onclick=e=>{
     e.stopPropagation();
     detail(r,b?.index);
-    $('#sheet-title').insertAdjacentHTML('afterend',button('返回抽卡','returnTicket','accent'));
+
   };
   let start;
   card.ontouchstart=e=>{start=e.touches.length===1?e.touches[0]:null};
@@ -666,6 +668,7 @@ async function record(r,quick,correct=false){
   try{
     const next=recorded(correct?undoVisit(r):r,date,rating,today);
     if(!await replaceShop(next))return;
+    if(!quick&&recordView?.id===r.id){detail(next);return}
     dialog.close();
     toast((date||'日期不详')+' · 已记录',r.id);
   }catch(e){
@@ -675,7 +678,11 @@ async function record(r,quick,correct=false){
 }
 async function undo(r){
   if(!r?.undoVisit)return;
-  if(await replaceShop(undoVisit(r))){dialog.close();toast('已撤销到访');}
+  const next=undoVisit(r);
+  if(await replaceShop(next)){
+    if(dialog.open&&recordView?.id===r.id)detail(next);
+    else {dialog.close();toast('已撤销到访')}
+  }
 }
 
 let draft;
@@ -697,7 +704,7 @@ function discardDraft(){
   for(const file of draft.files.values())URL.revokeObjectURL(file.url);
   draft=null;
 }
-dialog.addEventListener('close',()=>{if(!dialog.open){discardDraft();picker?.destroy();picker=null;}});
+dialog.addEventListener('close',()=>{if(!dialog.open){recordView=null;discardDraft();picker?.destroy();picker=null;}});
 function edit(r,album=false){
   discardDraft();
   const current=draft={album,ids:[...(r.photos||[])],cover:coverId(r),files:new Map()};
@@ -765,6 +772,7 @@ async function saveEdit(r){
       return;
     }
     discardDraft();
+    if(recordView)recordView.photo=coverId(next);
     detail(next);
     for(const id of removed){
       photoUrls.get(id)?.then(url=>url&&URL.revokeObjectURL(url));
@@ -813,42 +821,78 @@ function render() {
   const tab=(n,title)=>button(icon(n?'book':'map')+title,'tab:'+n,state.tab===n?'on':'',state.tab===n?'aria-current="page"':'');
   $('nav').innerHTML=navShape+tab(0,'找店')+button(icon('plus',27),'add','central','aria-label="添加餐厅"')+tab(1,'食单');
 }
-function detail(r,index) {
+
+
+function updateBranch(r,k){
+  const a=r.addresses[k],multi=r.addresses.length>1;
+  recordView.key=a?.id;
+  const addr=a&&[a.city,a.district,a.street].filter(Boolean).join(' · ');
+  const title=a?(multi?(a.name||a.street||'门店'):(addr||a.name||'门店位置')):'补充门店地址';
+  const info=a?[multi&&addr!==title&&addr,!a.location?'待定位':state.origin?'距'+reference()+' '+fmt(distance(a)):'',
+    a.dianpingRating&&'点评 '+a.dianpingRating,a.subcategory,a.pricePerPerson&&a.pricePerPerson!==r.pricePerPerson&&cost(a)].filter(Boolean).join(' · '):'';
+  const id=r.id+':'+k;
+  $('#branchSlot').innerHTML=button(icon('pin',20)+`<span class="grow">${esc(title)}<small>${esc(info)}</small></span>`+
+    (multi?`<span>${r.addresses.length} 家</span>`+icon('down',15):icon('next',15)),
+    multi?'branches:'+r.id:!a?'address:'+r.id:'options:'+id,'branchLine full');
+  const url=a&&dpURL(a.url);
+  dialog.querySelector(':scope > footer').innerHTML=(url?`<a class="light dp" target="_blank" rel="noopener noreferrer" href="${esc(url)}">查看点评</a>`:'')+
+    button(a?.location?'去这里 ↗'+(multi?`<small class="cut">${esc(title)}</small>`:''):'地图选点',
+      !a?'pinAddress:'+r.id:(a.location?'route:':'pinAddress:')+id,'solid');
+  $('#moreProfile').dataset.act='options:'+id;
+}
+function branches(r){
+  const popup=$('#branches');
+  const rows=r.addresses.map((a,k)=>({a,k,d:distance(a)})).sort((x,y)=>(x.d??Infinity)-(y.d??Infinity));
+  popup.innerHTML=`<div class="sheet-head row between"><h2>选择门店</h2>${button('关闭','closeBranches')}</div>
+    <div class="content">${rows.map(({a,k,d})=>button(`<span class="grow">${esc(a.name||a.street||'门店')}<small>${esc([a.city,a.district,a.street].filter(Boolean).join(' · '))}</small></span>`+
+      (fmt(d)||(!a.location?'待定位':''))+(a.id===recordView.key?icon('check'):''),'chooseBranch:'+r.id+':'+k,'branchLine full '+(a.id===recordView.key?'chosen':''))).join('')}</div>
+    <footer>${button('管理门店','manage:'+r.id,'solid full')}</footer>`;
+  popup.showModal();
+  popup.querySelector('.chosen')?.scrollIntoView({block:'nearest'});
+}
+function optionsSheet(r,k){
+  const a=r.addresses[k];
+  const item=(text,act)=>button(text,act+':'+r.id,'choice light');
+  sheet('餐厅管理',`<h2>${esc(r.name)}</h2>
+    ${item('管理门店 · '+r.addresses.length,'manage')}
+    ${item('＋ 添加门店','address')}
+    ${a?.location?button('以「'+esc(a.name||a.street||r.name)+'」为参考点','useAddress:'+r.id+':'+k,'choice light'):''}
+    ${item(r.photos?.length?'管理照片':'添加照片','album')}
+    ${r.undoVisit?item('修改上次到访 · '+(r.undoVisit.date||'日期不详'),'changeVisit')+item('撤销上次到访','undo'):''}
+    ${r.status==='wishlist'?item('移出想去','removeWish'):''}`,button('返回档案','detail:'+r.id,'solid'));
+}
+function detail(r,index){
+  if(!dialog.open||recordView?.id!==r.id)recordView={id:r.id,scroll:0,card:dialog.classList.contains('drawing')&&dialog.open};
   const a=r.addresses;
-  const k=index??a.indexOf(nearby(r)[0]||a[0]);
-  const current=a[k];
-  const selected=a.map((item,j)=>button(`<span class="grow">${esc(item.name||item.street||'门店')}<small> · ${(!item.location?'待定位':!state.origin?'已定位':fmt(distance(item)))}</small></span>`+
-    (k===j?icon('check'):''),'detail:'+r.id+':'+j,'choice '+(j===k?'on':'light'))).join('');
-  const gallery=(r.photos||[]).map((id,i)=>button(image(id),'photo:'+r.id+':'+i,'slide','aria-label="放大照片 '+(i+1)+'"')).join('');
-  sheet('餐厅档案',`
-    ${gallery?'<div class="gallery">'+gallery+'</div><small id="pageNum"></small>':''}
-    <div class="row between"><h1 class="grow">${esc(r.name)}</h1>${mark(label(r))}</div>
-    <div class="row between"><p class="sub">${esc([r.cuisine,cost(r)].filter(Boolean).join(' · '))}</p>
-    ${button(r.status==='wishlist'?'去过了':'打卡','visit:'+r.id,'light')}</div>
-    ${visitInfo(r)?'<p class="sub">'+esc(visitInfo(r))+'</p>':''}
-    ${r.undoVisit?'<div class="row between">'+button('修改上次记录 · '+esc(r.undoVisit.date||'日期不详'),'changeVisit:'+r.id,'undoLine')+button('撤销','undo:'+r.id,'undoLine')+'</div>':''}
-    <section class="journalNote"><div class="row between"><b>我的笔记</b>${button(r.photos?.length?'照片管理':'添加照片','album:'+r.id,'accent')}</div>
-    <p>${esc(r.notes||'点编辑，记下想吃的菜和喜欢的味道。')}</p>
-    <div class="wrap">${(r.dishes||[]).map(s=>'<span class="badge">'+esc(s)+'</span>').join('')}</div></section>
-    <div class="wrap">${[...(r.scene||[]),...(r.tags||[])].map(s=>'<span class="badge">'+esc(s)+'</span>').join('')}</div>
-    <div class="row between"><b>门店 · ${a.length}</b>${button('管理门店 ↗','manage:'+r.id,'accent')}</div>
-    ${selected||'<p class="sub">补充地址后可以按位置找店。</p>'}
-    ${current?`<div class="block"><p>${esc([current.city,current.district,current.street].filter(Boolean).join(' · '))}</p>
-      <small>${esc([current.dianpingRating?'点评 '+current.dianpingRating:'',current.subcategory,current.pricePerPerson?'¥'+current.pricePerPerson+'/人':''].filter(Boolean).join(' · '))}</small>
-      <div class="row between">${button('编辑 / 补定位','editAddr:'+r.id+':'+k,'accent')}${button('移除此地址','removeAddr:'+r.id+':'+k,'sub')}</div></div>`:''}
-    ${button('＋ 添加分店','address:'+r.id,'light full')}
-    ${current?.location?button('将这家设为参考点','useAddress:'+r.id+':'+k,'accent full')+button('地图校正位置','pinAddress:'+r.id+':'+k,'sub full'):''}
-    <small>${state.origin?'距「'+esc(reference())+'」的直线距离':'未设置参考位置'}</small>
-    ${r.status==='wishlist'?button('移出想去','removeWish:'+r.id,'sub full'):''}`,
-    (dpURL(current?.url)?'<a class="light dp" target="_blank" rel="noopener noreferrer" href="'+esc(dpURL(current.url))+'">查看点评</a>':'')+button(current?.location?'去这里':'地图选点',current?(current.location?'route:':'pinAddress:')+r.id+':'+k:'pinAddress:'+r.id,'solid'));
+  const remembered=a.find(x=>x.id===recordView.key);
+  const k=a[index]?index:a.indexOf(remembered||nearby(r)[0]||a[0]);
+  const photos=r.photos||[],tags=[...new Set([...(r.dishes||[]),...(r.scene||[]),...(r.tags||[])])];
+  const gallery=photos.map((id,i)=>button(image(id),'photo:'+r.id+':'+i,'slide','aria-label="放大照片 '+(i+1)+'"')).join('');
+  const wish=r.status==='wishlist';
+  sheet('餐厅档案',`<article class="pass">
+    <div class="lineCode row between"><span>NO. ${esc(String(r.id).padStart(3,'0'))}</span><i></i></div>
+    ${gallery?`<div class="film"><div class="gallery">${gallery}</div>${photos.length>1?'<span id="pageNum"></span>':''}</div>`:`<div class="bigDish">${cover(r)}</div>`}
+    <div class="row between passName"><div class="grow"><h1>${esc(r.name)}</h1><small>${esc([r.cuisine,cost(r)].filter(Boolean).join(' · '))}</small></div>${mark(label(r))}</div>
+    <section id="branchSlot"></section>
+    ${r.notes||tags.length?`<section class="memo"><h3>${wish?'收藏理由':'我的食记'}</h3>
+    ${r.notes?'<p>'+esc(r.notes)+'</p>':''}<div class="wrap">${tags.map(t=>'<span class="badge">'+esc(t)+'</span>').join('')}</div></section>`:''}
+    <section class="row between stamp"><span class="grow">${esc(visitInfo(r)||'想去')}</span>${button(wish?'我吃过了':'＋ 再次到访','visit:'+r.id,'light pill')}</section>
+    </article><dialog id="branches" aria-label="选择门店"></dialog>`, ' ');
   dialog.classList.add('record');
-  $('#sheet-title').insertAdjacentHTML('afterend',button('编辑','edit:'+r.id,'light'));
+  $('#sheet-title').insertAdjacentHTML('afterend',(recordView.card?button('返回抽卡','returnTicket','accent'):'')+
+    button('编辑','edit:'+r.id,'light pill')+button('•••','options:'+r.id,'','id="moreProfile" aria-label="餐厅管理"'));
+  updateBranch(r,k);
   if(gallery){
-    const g=$('.gallery'),counter=$('#pageNum');
-    const update=()=>counter.textContent=(Math.round(g.scrollLeft/g.clientWidth)+1)+' / '+r.photos.length;
-    g.scrollLeft=r.photos.indexOf(coverId(r))*g.clientWidth;
-    g.onscroll=update;update();
+    const g=dialog.querySelector('.gallery'),counter=$('#pageNum');
+    const update=()=>{
+      const i=Math.round(g.scrollLeft/g.clientWidth);
+      recordView.photo=photos[i];
+      if(counter)counter.textContent=(i+1)+' / '+photos.length;
+    };
+    g.scrollLeft=Math.max(0,photos.indexOf(recordView.photo||coverId(r)))*g.clientWidth;
+    g.onscroll=()=>{if(g.isConnected)update()};update();
   }
+  dialog.scrollTop=recordView.scroll;
 }
 
 function choices(title,options,selected,action) {
@@ -974,9 +1018,13 @@ const actions={
   apply:()=>{state.find=draftMode;state.radius=draftRadius;state.filters=draftFilters;view=null;save();},
   draw,reshuffle,returnTicket:showCard,next:()=>stepCard(1),prev:()=>stepCard(-1),
   detail:(id,k,r)=>detail(r,k),
+  options:(id,k,r)=>optionsSheet(r,k),
+  branches:(id,k,r)=>branches(r),
+  chooseBranch:(id,k,r)=>{$('#branches').close();updateBranch(r,k);},
+  closeBranches:()=>$('#branches').close(),
   add:addMenu,manualNew:()=>openCollect(null,null,'',true),
   shareNew:()=>{openCollect();collectActions.paste()},
-  manage:(id,k,r)=>manage(r),
+  manage:(id,k,r)=>{$('#branches')?.close();manage(r);},
   edit:(id,k,r)=>edit(r),
   saveEdit:(id,k,r)=>saveEdit(r),
   cancelEdit:(id,k,r)=>{discardDraft();detail(r);},
@@ -984,10 +1032,14 @@ const actions={
   album:(id,k,r)=>edit(r,true),
   front:i=>{draft.cover=draft.ids[i];photoList();},
   unpick:i=>{draft.ids.splice(i,1);photoList();},
-  photo:(id,k,r)=>sheet(esc(r.name)+' · '+(k+1)+' / '+r.photos.length,image(r.photos[k],'viewer'),
+  photo:(id,k,r)=>{
+    const fromRecord=recordView?.id===id;
+    if(fromRecord)recordView.photo=r.photos[k];
+    sheet(esc(r.name)+' · '+(k+1)+' / '+r.photos.length,image(r.photos[k],'viewer'),
     (k?button('上一张','photo:'+id+':'+(k-1),'light'):'')+
-    button('返回','detail:'+id,'solid')+
-    (k+1<r.photos.length?button('下一张','photo:'+id+':'+(k+1),'light'):'')),
+    button('返回',fromRecord?'detail:'+id:'close','solid')+
+    (k+1<r.photos.length?button('下一张','photo:'+id+':'+(k+1),'light'):''));
+  },
   visit:(id,k,r)=>visit(r),
   quick:(id,k,r)=>record(r,true),
   record:(id,k,r)=>record(r,false),
@@ -1038,6 +1090,7 @@ const actions={
 
 };
 document.addEventListener('click',e=>{
+  if(e.target.id==='branches'){e.target.close();return}
   if(e.target===dialog){
     const b=dialog.getBoundingClientRect();
     if(e.clientY<b.top||e.clientX<b.left||e.clientX>b.right||e.clientY>b.bottom)dialog.close();
@@ -1045,6 +1098,7 @@ document.addEventListener('click',e=>{
   }
   const btn=e.target.closest('button[data-act]');
   if(!btn)return;
+  if(!dialog.open)recordView=null;
   const [action,id,k]=btn.dataset.act.split(':');
   if(['find','apply','clear','radius','unset'].includes(action)){
     drawer.selected=null;drawer.scroll=0;

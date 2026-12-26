@@ -474,3 +474,48 @@ dialog:not([open]){display:none}
  .sheet-head{padding-block:4px}
  dialog footer{padding-block:6px calc(6px + var(--safe))}
 }
+
+/* Restaurant ticket */
+dialog.record{--stock:#fffbef;--paper:#ffe27c;--ink:#24231d;--sub:#665e50;--card:#fffbef;--line:#443a222e;--accent:#463418;color:var(--ink);background:var(--paper)}
+.darkUI dialog.record{--stock:#302e26;--paper:#4c4023;--ink:#fffbef;--sub:#e0d6c3;--card:#403d32;--line:#ffffff38}
+.record>.sheet-head{gap:3px}
+.record>.sheet-head button{padding-inline:9px}
+.record>.content{padding:6px clamp(14px,4vw,20px) 18px}
+.pass{padding:18px;background:var(--stock);border-radius:21px;box-shadow:0 6px #32271418}
+.lineCode{font:12px monospace;letter-spacing:2px;margin-bottom:14px}
+.lineCode i{background:repeating-linear-gradient(90deg,currentColor 0 2px,transparent 2px 4px,currentColor 4px 5px,transparent 5px 9px,currentColor 9px 13px,transparent 13px 16px);height:20px;width:78px}
+.bigDish{display:grid;place-items:center}
+.bigDish .sketch{width:min(100%,clamp(178px,25dvh,238px));background:transparent!important;transform:rotate(-5deg)}
+.film{position:relative}
+.record .film .slide{min-width:0;background:#8978500c}
+.record .film .slide img{width:100%;height:clamp(180px,60vw,322px);object-fit:contain}
+.film #pageNum{position:absolute;bottom:8px;right:10px;font-size:12px;background:#15140dcc;color:white;border-radius:22px;padding:4px 10px;pointer-events:none}
+.passName{margin:16px 0}
+.passName small{display:block;margin-top:4px}
+.passName .ratingMark svg{width:32px;height:32px;padding:5px}
+.pass section{border-top:1px dashed var(--line);padding:14px 0}
+.pass #branchSlot{position:relative;margin-inline:-18px;padding:4px 18px}
+#branchSlot:before,#branchSlot:after{content:"";position:absolute;top:-11px;width:22px;height:22px;border-radius:50%;background:var(--paper)}
+#branchSlot:before{left:-11px}#branchSlot:after{right:-11px}
+.branchLine{padding:12px 0;text-align:left;font-size:14px;min-height:60px}
+.branchLine small{display:block;font-weight:400;margin-top:3px}
+.branchLine svg{flex:none}
+#branches .branchLine{border-top:1px solid var(--line);border-radius:0}
+#branches .chosen{background:var(--stock)}
+#branches .sheet-head{padding-top:12px}
+#branches{background:var(--paper)}
+.pass .memo p{line-height:1.75;white-space:pre-wrap}
+.pass .stamp{padding-bottom:0;font-size:13px}
+.record>footer{border:0}
+.record>footer .dp{border-radius:28px;display:flex;align-items:center;justify-content:center;flex:none}
+.record>footer .solid{border-radius:28px;background:#22211d;color:white;min-width:0}
+.record>footer .solid small{max-width:46%;color:#ffe27c}
+.record>footer .solid small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.record>footer .solid{white-space:nowrap}
+.record .passName h1,.branchLine .grow,.memo .badge{overflow-wrap:anywhere;white-space:normal}
+.record .memo .badge{max-width:100%}
+.record .branchLine>span:not(.grow){flex:none}
+.record .passName .grow{min-width:0}
+.record .passName .grow small:empty{display:none}
+.record .lineCode span{max-width:65%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+@media(max-width:360px){.record>footer{padding-inline:10px}.record>footer .dp{padding-inline:10px}.record>footer .solid{padding-inline:9px}.record .passName h1{font-size:23px}}
