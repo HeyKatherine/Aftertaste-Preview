@@ -9,6 +9,11 @@ function read(persistent){
 const settings=()=>read(true)||read(false);
 export const configured=()=>!!settings();
 export const remembered=()=>!!read(true);
+export function mapConfigSummary(){
+  const saved=settings();
+  if(!saved)return null;
+  return {maskedKey:'••••'+(saved.key.length>4?saved.key.slice(-4):''),hasCode:!!saved.securityCode};
+}
 let sdk,loadedKey;
 export function configure(key,securityCode,remember=false) {
   const previous=settings();
@@ -21,9 +26,12 @@ export function configure(key,securityCode,remember=false) {
   }
   if(loadedKey&&(!key||key!==loadedKey||securityCode!==previous?.securityCode))location.reload();
 }
-export function rememberConfig(remember){
+export function updateMapConfig(key,code,remember){
   const saved=settings();
-  if(saved)configure(saved.key,saved.securityCode,remember);
+  const nextKey=key||saved?.key;
+  if(!nextKey)return;
+  // Keep the matching secret on partial edits, never pair it with a different key.
+  configure(nextKey,code||(nextKey===saved?.key?saved.securityCode:''),remember);
 }
 // Only display known status codes. Raw SDK responses can contain request credentials.
 export function searchFailure(data){

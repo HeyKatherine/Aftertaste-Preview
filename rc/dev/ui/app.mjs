@@ -8,7 +8,7 @@ import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} 
 import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
 import {collect,branchSearch} from './collect.mjs?v=7h';
 import {parseShare,categoryFor,dpURL,dianpingAppURL} from '../../js/services/dianping.mjs?v=7f';
-import {configure,configured,remembered,rememberConfig,search,publicPlaces} from '../../js/services/places.mjs';
+import {configure,configured,remembered,mapConfigSummary,updateMapConfig,search,publicPlaces} from '../../js/services/places.mjs';
 import { ratingName, locationLabel, label, modes, matches, sorts, searchLibrary, recorded, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs?v=7i';
 
 const $ = s => document.querySelector(s);
@@ -967,7 +967,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC10 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC11 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('待补位置 · '+shops.filter(pending).length,'pending')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
 
@@ -1125,14 +1125,19 @@ function openCollect(target,editing,raw,manual=false){
   }},target,editing,raw);
 }
 function preferences(){
-  sheet('地图和剪贴板',`<h3>高德地图 · ${remembered()?'本机已记住':configured()?'本次已配置':'未配置'}</h3>
-    <p class="sub">使用 Web 端 JS API。配置后粘贴分享时，会将店名、城市和地址关键词发给高德查询。更改配置将刷新页面。</p>
-    <label>高德 Key<input type="password" id="key" autocomplete="off"></label>
-    <label>安全密钥<input type="password" id="code" autocomplete="off"></label>
+  const savedMap=mapConfigSummary();
+  const fields=`<label>高德 Key<input type="password" id="key" autocomplete="off"></label>
+    <label>安全密钥<input type="password" id="code" autocomplete="off"></label>`;
+  sheet('地图和剪贴板',`<h3>高德地图 · ${remembered()?'本机已记住':savedMap?'仅本次有效':'未配置'}</h3>
+    ${savedMap?`<div id="savedMap" class="libraryInfo"><b>高德 Key　${esc(savedMap.maskedKey)}</b>
+      <p>安全密钥 · ${savedMap.hasCode?'已填写':'未填写'}</p>
+      <details class="dpField"><summary>修改配置</summary>
+      <small>留空沿用当前配置。更换 Key 时请同时填写对应的安全密钥。</small>${fields}</details></div>`:fields}
+    <p class="sub">使用 Web 端 JS API。粘贴分享时会将店名、城市和地址关键词发给高德查询。修改配置后可能刷新页面。</p>
     <label><input type="checkbox" id="rememberMap" ${remembered()?'checked':''}> 在本机记住高德配置</label>
-    <small>勾选后，Key 和安全密钥将保存在当前浏览器，不随备份导出。请仅在个人设备上开启。${configured()?'留空可沿用原配置。':''}</small>
+    <small>勾选后，Key 和安全密钥将保存在当前浏览器，不随备份导出。请仅在个人设备上开启。</small>
     ${configured()?button('测试已保存的高德配置','testMap','light full')+'<small>用「广州塔」测试地点搜索，不读取当前位置。</small>':''}
-    <p id="mapConfigError"  role="alert" class="accent"></p>
+    <p id="mapConfigError" role="alert" class="accent"></p>
     ${configured()?button('移除高德配置','unconfigure','accent'):''}
     <h3>剪贴板</h3><label><input id="auto" type="checkbox" ${model.auto?'checked':''}> 进入食单时识别点评分享</label>
     <p class="sub">仅在浏览器已授权时自动识别，不自动收藏。也可将点评分享直接粘贴到食单搜索框。</p>`,
@@ -1337,13 +1342,12 @@ const actions={
   },
   configure:async()=>{
     const key=$('#key').value.trim(), code=$('#code').value.trim(), keep=$('#rememberMap').checked;
-    if(!key&&(code||keep&&!configured()))return $('#mapConfigError').textContent='请填写高德 Key';
+    if(!key&&!configured()&&(code||keep))return $('#mapConfigError').textContent='请填写高德 Key';
     model.auto=$('#auto').checked;if(!await persist())return;
     try{
-      if(key)configure(key,code,keep);
-      else if(remembered()!==keep)rememberConfig(keep);
+      if(key||code||remembered()!==keep)updateMapConfig(key,code,keep);
     }catch{return $('#mapConfigError').textContent='无法保存配置，请检查浏览器存储权限。'}
-    save();toast('设置已保存');
+    save();toast(remembered()?'高德配置已在本机记住':configured()?'设置已保存 · 高德配置仅本次有效':'设置已保存');
   },
   unconfigure:()=>{
     try{configure('','');save();toast('已移除高德配置')}
