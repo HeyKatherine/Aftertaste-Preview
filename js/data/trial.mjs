@@ -49,7 +49,17 @@ export const trialPhoto=(id,key='current')=>transaction('images','readonly',tx=>
 
 export async function createTrial(result,photos,categories,key='current'){
   const model=trialModel(result,photos,categories);
-  await transaction(['library','images'],'readwrite',(tx,fail)=>{
+  return writeCopy(model,photos,key);
+}
+
+// A new key and add-only writes make duplicate imports atomic across tabs.
+export function restoreCopy({model,photos,hash,date,full},another=false){
+  const key='restore-'+hash+(another?'-'+crypto.randomUUID():'');
+  return writeCopy({...model,createdAt:new Date().toISOString(),restoredFrom:date,
+    restoredKind:full?'full':'text',auto:false},photos,key).then(()=>key);
+}
+function writeCopy(model,photos,key){
+  return transaction(['library','images'],'readwrite',(tx,fail)=>{
     const library=tx.objectStore('library');
     library.add({model,revision:1},key);
     const images=tx.objectStore('images');
@@ -64,7 +74,7 @@ export async function createTrial(result,photos,categories,key='current'){
     const read=library.get(key);
     read.onsuccess=()=>{
       const saved=read.result?.model;
-      if(!saved||saved.shops.length!==model.shops.length||
+      if(!saved||JSON.stringify(saved)!==JSON.stringify(model)||saved.shops.length!==model.shops.length||
         saved.wishes.length!==model.wishes.length||
         saved.shops.some((r,i)=>r.addresses.length!==model.shops[i].addresses.length||
           r.photos.length!==model.shops[i].photos.length||r.visitCount!==model.shops[i].visitCount))
