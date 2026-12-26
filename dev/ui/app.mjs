@@ -8,7 +8,7 @@ import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
 import {collect} from './collect.mjs?v=7h';
 import {parseShare,categoryFor,dpURL} from '../../js/services/dianping.mjs?v=7f';
 import {configure,configured,search,publicPlaces} from '../../js/services/places.mjs';
-import { label, modes, matches, sorts, searchLibrary, recorded, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs';
+import { locationLabel, label, modes, matches, sorts, searchLibrary, recorded, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs?v=7i';
 
 const $ = s => document.querySelector(s);
 let recordView=null;
@@ -870,9 +870,9 @@ function ratingText(r){
 function updateBranch(r,k){
   const a=r.addresses[k],multi=r.addresses.length>1;
   recordView.key=a?.id;
-  const addr=a&&[a.city,a.district,a.street].filter(Boolean).join(' · ');
-  const title=a?(multi?(a.name||a.street||'门店'):(addr||a.name||'门店位置')):'补充门店地址';
-  const info=a?[multi&&addr!==title&&addr,!a.location?'待定位':state.origin?'距'+reference()+' '+fmt(distance(a)):''].filter(Boolean).join(' · '):'';
+  const place=a&&locationLabel(a),addr=place?.address;
+  const title=a?(multi?place.title:(addr||place.title)):'补充门店地址';
+  const info=a?[multi&&place.line,!a.location?'待定位':state.origin?'距'+reference()+' '+fmt(distance(a)):''].filter(Boolean).join(' · '):'';
   const id=r.id+':'+k;
   $('#branchSlot').innerHTML=button(icon('pin',20)+`<span class="grow">${esc(title)}<small>${esc(info)}</small></span>`+
     (multi?`<span>${r.addresses.length} 家</span>`+icon('down',15):icon('next',15)),
@@ -885,10 +885,10 @@ function updateBranch(r,k){
 }
 function branches(r){
   const popup=$('#branches');
-  const rows=r.addresses.map((a,k)=>({a,k,d:distance(a)})).sort((x,y)=>(x.d??Infinity)-(y.d??Infinity));
-  popup.innerHTML=`<div class="sheet-head row between"><h2>选择门店</h2>${button('关闭','closeBranches')}</div>
-    <div class="content">${rows.map(({a,k,d})=>button(`<span class="grow">${esc(a.name||a.street||'门店')}<small>${esc([a.city,a.district,a.street].filter(Boolean).join(' · '))}</small></span>`+
-      (fmt(d)||(!a.location?'待定位':''))+(a.id===recordView.key?icon('check'):''),'chooseBranch:'+r.id+':'+k,'branchLine full '+(a.id===recordView.key?'chosen':''))).join('')}</div>
+  const rows=r.addresses.map((a,k)=>({id:a.id,k,d:distance(a),located:!!a.location,...locationLabel(a)})).sort((x,y)=>(x.d??Infinity)-(y.d??Infinity));
+  popup.innerHTML=`<div class="sheet-head row between"><h2>选择门店 · ${rows.length} 家</h2>${button('关闭','closeBranches')}</div>
+    <div class="content">${rows.map(({id,k,d,located,title,line})=>button(`<span class="grow">${esc(title)}<small>${esc(line)}</small></span>`+
+      (fmt(d)||(!located?'待定位':''))+(id===recordView.key?icon('check'):''),'chooseBranch:'+r.id+':'+k,'branchLine full '+(id===recordView.key?'chosen':''))).join('')}</div>
     <footer>${button('管理门店','manage:'+r.id,'solid full')}</footer>`;
   popup.showModal();
   popup.querySelector('.chosen')?.scrollIntoView({block:'nearest'});
@@ -956,8 +956,8 @@ function addMenu(){
 }
 function manage(r){
   sheet('管理门店',`<h2>${esc(r.name)}</h2><p class="sub">共 ${r.addresses.length} 家 · 评价、照片和笔记共享</p>`+
-    r.addresses.map((a,i)=>`<section class="journalNote"><b>${esc(a.name||a.street||'门店')}</b>
-     <p>${esc([a.city,a.district,a.street].filter(Boolean).join(' · '))}</p>
+    r.addresses.map((a,i)=>`<section class="journalNote"><b>${esc(locationLabel(a).title)}</b>
+     <p>${esc(locationLabel(a).line)}</p>
      <div class="row between">${button('编辑','editAddr:'+r.id+':'+i,'light')}
      ${button(a.location?'校正位置':'补定位','pinAddress:'+r.id+':'+i,'accent')}
      ${button('移除','removeAddr:'+r.id+':'+i,'sub')}</div></section>`).join(''),

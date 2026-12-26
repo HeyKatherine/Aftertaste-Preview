@@ -101,3 +101,11 @@ export const writePhotos=entries=>photoStore('readwrite',store=>{
 export const deletePhotos=ids=>photoStore('readwrite',store=>{
   for(const id of ids)store.delete(id);
 });
+
+// Some pasted addresses include a trailing review summary. Strip only in the view.
+export function locationLabel(a){
+  const clean=value=>String(value||'').replace(/(?:^|[\s·•|｜,，;；])(?:大众点评|点评评分|点评|评分)?\s*[:：]?\s*(?:[★☆⭐✮]{2,}[½]?|(?:点评|评分)\s*[0-5](?:\.\d+)?分?|人均\s*[:：]?\s*[¥￥]?\s*\d+|[¥￥]\s*\d+(?:\.\d+)?\s*元?\s*[/／]\s*人)[\s\S]*$/u,'').replace(/[\s·•|｜,，;；]+$/u,'').trim();
+  const street=clean(a.street), name=clean(a.name);
+  const line=[...new Set([clean(a.city),clean(a.district),street].filter(Boolean))].join(' · ');
+  return {title:name||street||'门店',line:name?line:[clean(a.city),clean(a.district)].filter(Boolean).join(' · '),address:line};
+}
