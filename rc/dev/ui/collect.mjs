@@ -1,4 +1,4 @@
-import {rankedPlaces,cityFor,storeQuery,matchDoor} from '../../js/services/locate.mjs';
+import {rankedPlaces,cityFor,storeQuery,addressFallback} from '../../js/services/locate.mjs';
 import {validLocation} from '../../js/services/find.mjs';
 import {dpURL,norm,parseShare,categoryFor,inferCity} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
@@ -176,9 +176,9 @@ export function collect(ctx,target,editing,raw=''){
         if(a&&!options.some(b=>sameAddress(a,b)))options.push(a);
       }
       const ranked=rankedPlaces(f.name,{...entry(),city:f.city},results,targetRow()?.addresses);
-      if(!next&&!point&&!ranked.length&&!validLocation(editing?.location)){
-        $('#lookupState').textContent='未匹配到店名，正在按门牌查询…';
-        const matched=await matchDoor(entry());
+      if(!next&&!point&&!ranked.some(b=>b.score)&&!validLocation(editing?.location)){
+        $('#lookupState').textContent='正在按楼栋和门牌查询…';
+        const matched=await addressFallback(entry(),search,ranked.length?async()=>[]:undefined);
         if(!live()||run!==generation)return;
         if(matched){
           door=matched;point=door.location;

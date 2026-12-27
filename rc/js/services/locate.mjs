@@ -76,6 +76,45 @@ export function rankedPlaces(brand,a,rows,siblings=[]){
   if(options.filter(b=>b.score).length!==1)for(const b of options)b.strong=false;
   return options;
 }
+// Preserve the building and street number. Only shorten the query, never a saved address.
+export function addressQuery(street){
+  const raw=(street||'').trim().normalize('NFKC');
+  const clean=raw.replace(/(大厦|广场|商场|购物中心|万象城|商城|商厦)[a-z]{0,3}\d+(?:-\d+)*[a-z]?$/i,'$1')
+    .replace(/(?:商铺|铺位|店铺)?\s*[a-z]{0,3}\d+(?:-\d+)*[a-z]?\s*(?:号商铺|号铺|商铺|铺位|店铺|铺|室)$/i,'')
+    .replace(/(?:负?[一二三四五六七八九十首]+[层楼]|[bBlL]?\d+(?:层|楼|[fF]))$/,'').trim();
+  return clean||raw;
+}
+
+export function buildingMatch(a,rows){
+  const city=cityFor(a);
+  if(!city||validLocation(a.location))return;
+  const matches=new Map();
+  for(const p of rows){
+    if(short(p.city)!==city||!validLocation(p.location))continue;
+    const query=streetKey(addressQuery(a.street),city,p.district);
+    const road=query.match(roadPrefix)?.[1]||'';
+    const building=query.slice(road.length);
+    if(!/^.{2,}(?:大厦|广场|商场|购物中心|中心|万象城|商厦|百货|商城|商业城|商业街|写字楼|大楼)$/.test(building))continue;
+    const name=local(p.name,city),address=streetKey(p.address,city,p.district).replace(/\([^()]*\)$/,'');
+    if(name!==building&&name!==query)continue;
+    const other=address.match(roadPrefix)?.[1];
+    if(road&&other&&road!==other)continue;
+    if(road&&address!==road&&address!==query&&name!==query)continue;
+    matches.set(p.id||JSON.stringify(p.location),{name:building,street:addressQuery(a.street),location:p.location,door:true,strong:true});
+  }
+  if(matches.size===1)return matches.values().next().value;
+}
+
+export async function addressFallback(a,request=search,resolve=geocode){
+  if(validLocation(a.location)||!cityFor(a))return;
+  const q=addressQuery(a.street);
+  if(q&&q!==(a.street||'').trim()){
+    const match=buildingMatch(a,(await request(q,cityFor(a))).rows);
+    if(match)return match;
+  }
+  return matchDoor(a,resolve);
+}
+
 // A door number identifies the building, not the restaurant or the unit inside.
 export async function matchDoor(a,resolve=geocode){
   const city=cityFor(a);
@@ -103,9 +142,9 @@ export async function lookupLocation(brand,a,siblings=[],request=search,resolve=
     const fallback=await request(brand,city);
     options=rankedPlaces(brand,a,rows.concat(fallback.rows),siblings);
   }
-  if(!options.length){
-    const door=await matchDoor(a,resolve);
-    if(door)options.push(door);
+  if(!options.some(b=>b.score)){
+    const door=await addressFallback(a,request,options.length?async()=>[]:resolve);
+    if(door)options.unshift(door);
   }
   return options;
 }
