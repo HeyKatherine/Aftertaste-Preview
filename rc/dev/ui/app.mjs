@@ -1072,7 +1072,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC17 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC18 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
@@ -1233,7 +1233,7 @@ function save(){
   render();
 }
 function addMenu(){
-  sheet('收藏餐厅',`<h1>又发现好吃的了？</h1><p>先收下，想吃的时候再找。</p>
+  sheet('收藏餐厅',`
     <div class="foodHero">${dishArt('粤菜')}${dishArt('轻食快餐')}${dishArt('甜点')}</div>
     <div class="folder">${button('粘贴大众点评'+icon('next'),'shareNew','full between')}
     ${button('手动添加'+icon('plus'),'manualNew','full between')}</div>`);
@@ -1252,12 +1252,17 @@ function manage(r){
   dialog.classList.add('editing');
 }
 function openCollect(target,editing,raw,manual=false){
-  collectActions=collect({sheet,esc,button,shops,model,manual,onlinePlaces,
-    mountPoint(host,location){
+  collectActions=collect({sheet,esc,button,shops,model,manual,onlinePlaces,defaultCity:commonCity(),
+    mountPoint(host,location,onSelect){
       picker?.destroy();host.innerHTML=tiles();
       picker=createMap(host,{pick:true,centre:location||state.origin||view?.centre||guangzhou,
-        zoom:location?17:14,onTap:(point,map)=>map.panTo(point)});
-      return ()=>picker.map.getCenter().wrap();
+        zoom:location?17:14,onTap:(point,map)=>{map.panTo(point,{animate:false});onSelect(point);},
+        onBrowse:()=>onSelect(picker.map.getCenter().wrap())});
+      const active=picker;
+      return {
+        center:p=>active.map.setView(p,17,{animate:false}),
+        destroy(){active.destroy();if(picker===active)picker=null;}
+      };
     },
     async commit(r,index,hint){
     r=shareDefaults(r);

@@ -636,3 +636,43 @@ dialog.record{--stock:#fffbef;--paper:#ffe27c;--ink:#24231d;--sub:#665e50;--card
 .journalEntry header button{padding-right:0;font-size:13px}
 .journalEntry .photoRow{margin:0}
 .journalEntry img{width:80px;height:80px}
+
+/* Collection ticket and its secondary sheets */
+dialog.collecting{--ticket-bg:#fffbef;--wash:#fff7d9;background:linear-gradient(var(--sun) 12%,var(--wash) 68%);background-attachment:local}
+.collecting>.sheet-head{background:var(--sun)}
+.collecting>.sheet-head h2{font-size:25px}
+.collecting>.sheet-head button{background:var(--ticket-bg);border-radius:50%;width:42px}
+.collecting>footer{background:var(--wash);border:none}
+.collecting footer .solid{border-radius:30px;background:#22221c;color:#fffdf3;font-size:16px}
+.collecting .shareBox,#collectTicket,#collectCategory,#otherBranches{background:var(--ticket-bg);border-radius:20px}
+#sourceLine{font-size:13px;margin-bottom:6px}
+#sourceLine svg,#lookupState svg{vertical-align:middle}
+#sourceLine button,#shopSummary button{padding-inline:4px;font-size:14px}
+#collectTicket{box-shadow:0 5px 0 #65460012;overflow:hidden;margin:6px 0 17px}
+#shopSummary{padding:17px 16px;gap:13px}
+#shopSummary :is(.art,.sketch){width:62px;height:62px;flex:none;border-radius:15px;transform:rotate(-4deg)}
+#shopSummary h2{font-size:22px;line-height:1.3}
+#shopSummary small,#lookupState small,.collectSheet small{display:block;margin-top:3px}
+#collectTicket .locationLine{padding:15px 17px;text-align:left;gap:11px;border-radius:0}
+#collectTicket.hasTicket .locationLine{border-top:1px dashed var(--line)}
+#lookupState>span{display:block;font-size:14px}
+#lookupState .matched{color:#386747}
+#lookupState .attention{color:#994613}
+#collectCategory,#otherBranches{padding:1px 15px;font-weight:600;font-size:15px;min-height:48px}
+#collectCategory select{width:auto;max-width:65%;text-align:right;background:none;border:0;font-size:15px;padding:10px 0}
+.collecting #personal{background:none;padding:0;margin:14px 0 0}
+#personal label,#plainName label{font-weight:600}
+#personal :is(input,textarea),#plainName input{background:var(--ticket-bg);border:none;font-weight:400;margin-top:6px}
+#otherBranches{margin-top:8px}
+#otherBranches span{color:var(--sub);font-weight:400;font-size:14px}
+.collectSheet[open]{display:flex;flex-direction:column;overflow:hidden}
+.collectSheet .partBody{padding:0 18px 16px;overflow:auto;overscroll-behavior:contain}
+.collectSheet .sheet-head,.collectSheet footer{flex:none}
+#searchCity{width:23%;padding-inline:8px}
+#placeCaption,#pointState{margin-bottom:10px;font-size:14px}
+.collecting #inlineMap{margin-top:12px;height:clamp(155px,26dvh,260px)}
+.darkUI dialog.collecting{--ticket-bg:var(--card);--wash:var(--paper);background:var(--paper)}
+.darkUI .collecting>.sheet-head{background:var(--paper)}
+.darkUI #lookupState .matched{color:var(--green)}
+.darkUI #lookupState .attention{color:#ffba86}
+.darkUI .collecting footer .solid{background:var(--sun);color:#22221c}
