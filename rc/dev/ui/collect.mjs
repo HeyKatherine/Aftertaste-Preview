@@ -1,4 +1,4 @@
-import {rankedPlaces,cityFor} from '../../js/services/locate.mjs';
+import {rankedPlaces,cityFor,storeQuery} from '../../js/services/locate.mjs';
 import {validLocation} from '../../js/services/find.mjs';
 import {dpURL,norm,parseShare,categoryFor,inferCity} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
@@ -39,6 +39,7 @@ export function collect(ctx,target,editing,raw=''){
     <div id="candidates"></div><div id="bottomError" role="alert"></div>`,footer);
   $('dialog').classList.add('editing','collecting');
   const panel=$('#share');
+  let hint;
   let point=null,readPoint,lookupTask,queried=false;
   const lookup=next=>busy?lookupTask:(lookupTask=runLookup(next));
   function resetPoint(){
@@ -55,7 +56,7 @@ export function collect(ctx,target,editing,raw=''){
   const entry=()=>fromShare({...fields(),url:link});
   const targetRow=()=>shops.find(r=>r.id===selected);
   function invalidate(){
-    queried=false;lookupTask=null;generation++;returned=0;clearTimeout(timer);options=[];chosen.clear();current=-1;more=false;page=0;busy=false;
+    hint=null;queried=false;lookupTask=null;generation++;returned=0;clearTimeout(timer);options=[];chosen.clear();current=-1;more=false;page=0;busy=false;
     resetPoint();$('#candidates').replaceChildren();
     $('#lookupState').textContent='';
   }
@@ -154,7 +155,7 @@ export function collect(ctx,target,editing,raw=''){
     busy=true;message('');
     $('#lookupState').textContent='正在匹配高德门店，未匹配时仍会保存文字地址…';
     $('#candidates').textContent='正在查找 '+f.city+' 的门店…';
-    const full=[f.name,f.branch,f.street].filter(Boolean).join(' ');
+    const full=storeQuery(f.name,entry());
     try{
       const [brand,shop]=await Promise.allSettled([
         search(f.name,f.city,page+1),
@@ -170,7 +171,9 @@ export function collect(ctx,target,editing,raw=''){
         const a=candidate(p,f.name,f.city);
         if(a&&!options.some(b=>sameAddress(a,b)))options.push(a);
       }
-      const hit=rankedPlaces(f.name,{...entry(),city:f.city},results,targetRow()?.addresses).find(b=>b.strong);
+      const ranked=rankedPlaces(f.name,{...entry(),city:f.city},results,targetRow()?.addresses);
+      if(!next)hint={options:ranked};
+      const hit=ranked.find(b=>b.strong);
       if(!point&&!next&&hit&&!validLocation(editing?.location)){
         current=options.findIndex(a=>hit.amapId?a.amapId===hit.amapId:a.location===hit.location);
       }
@@ -181,6 +184,7 @@ export function collect(ctx,target,editing,raw=''){
       }else if(shop.status==='rejected')message('本店定位查询失败 · '+shop.reason.message);
     }catch(error){
       if(!live()||run!==generation)return;
+      if(!next)hint={options:[],error:error.message};
       if(options.length)list();else $('#candidates').replaceChildren();
       $('#lookupState').textContent='';message(error.message);
     }finally{if(run===generation){busy=false;queried=true;}}
@@ -237,8 +241,9 @@ export function collect(ctx,target,editing,raw=''){
     if(old&&index==null&&!chosen.size&&!target){invalidate();return commit(old);}
     if(old&&index==null&&!chosen.size)return message('请选择分店、填写地址或粘贴分店链接。');
     if(!$('#rememberLine').hidden&&$('#remember').checked)model.rules={...model.rules,[f.subcategory]:val('category')};
+    const pendingHint=hint||(!mapReady||!city?{options:[]}:null);
     invalidate();
-    commit(r,index);
+    commit(r,index,pendingHint);
   }
   panel.oninput=parse;
   $('dialog').oninput=e=>{

@@ -207,7 +207,9 @@ export function supplement(ctx,target,text='',preferred){
         $('#dpBack').disabled=true;
         try{
           const options=await lookupLocation(next.name,address,next.addresses);
-          result=setMissingPoint(address,options.find(b=>b.strong))?'已匹配地图位置':'未能唯一匹配，可在档案中标记地图位置';
+          const matched=setMissingPoint(address,options.find(b=>b.strong));
+          if(!matched)ctx.locationHints.set(address,{options});
+          result=matched?'已匹配地图位置':'地址已保存';
         }catch(e){result='位置匹配失败 · '+e.message;}
         if(!save.isConnected||!dialog.open||!shops.includes(shop))return;
         $('.content').inert=false;
@@ -215,7 +217,13 @@ export function supplement(ctx,target,text='',preferred){
         if(!added.length&&!accepted.size&&!validLocation(address.location)){
           refresh();
           save.textContent='重试匹配';
-          $('#dpLocation').textContent=result;
+          const host=$('#dpLocation');
+          host.replaceChildren();
+          const hint=ctx.locationHints.get(address);
+          if(hint){
+            ctx.locationHints.set(shop.addresses[k],hint);
+            ctx.locationChoices(host,shop,k);
+          }else host.textContent=result;
           return;
         }
       }
@@ -232,6 +240,7 @@ export function supplement(ctx,target,text='',preferred){
         kept.map(c=>'<p class="sub">未勾选，保留原'+c.title+' '+format(c,c.before)+'</p>').join('');
       sheet(k<0?'已添加门店':'资料已更新',`<h2>${esc(next.name)}</h2><p>${esc(label(stored))}</p><p>${esc(result)}</p>${receipt}`+
         btn('dpDone','完成','accent full'),btn('dpUndo','撤销')+btn('dpView','查看档案','solid'));
+      ctx.locationChoices($('#dpDone').parentElement,next,index);
       on('dpView',()=>detail(next,index));
       on('dpDone',()=>target?detail(next,index):dialog.close());
       on('dpUndo',async()=>{

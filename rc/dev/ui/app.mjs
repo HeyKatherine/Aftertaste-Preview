@@ -1,3 +1,4 @@
+import {cityFor,setMissingPoint} from '../../js/services/locate.mjs';
 import {batchLocations} from './batch.mjs';
 import {backupPanel,backupHint} from './backup.mjs?v=8';
 import {identify,supplement,shareDefaults} from './supplement.mjs?v=7h';
@@ -1053,7 +1054,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC13 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC14 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
@@ -1085,6 +1086,39 @@ function preferredAddress(r){
 function ratingText(r){
   return r.dianpingRating?'点评 '+r.dianpingRating:'';
 }
+// Only keep suggestions for the current in-memory address, never in backups.
+const locationHints=new WeakMap();
+function locationChoices(host,r,k){
+  const a=r.addresses[k],hint=locationHints.get(a);
+  if(!a||validLocation(a.location)||!hint)return;
+  const {options,error}=hint;
+  const status=error||(!configured()?'未配置高德，请在「我的 → 地图和剪贴板」设置':!cityFor(a)?'缺少城市，请编辑门店':options.length?'请核对高德门店，选择后保存位置':'高德未找到同城匹配门店');
+  const panel=document.createElement('div');
+  panel.innerHTML='<small>'+esc(status)+'</small>';
+  if(options.length){
+    const select=document.createElement('select');
+    select.className='full';
+    select.setAttribute('aria-label','核对高德门店');
+    select.add(new Option('选择门店位置…',''));
+    for(const [i,b] of options.entries())select.add(new Option([b.name,b.street].filter(Boolean).join(' · '),String(i)));
+    const confirm=document.createElement('button');
+    confirm.type='button';confirm.className='light full';confirm.hidden=true;
+    select.onchange=()=>{
+      const b=options[select.value];
+      confirm.hidden=!b;
+      confirm.textContent=b?'确认位置 · '+[b.name,b.street].filter(Boolean).join(' · '):'';
+    };
+    confirm.onclick=async()=>{
+      if(!shops.includes(r)||confirm.disabled)return;
+      const next=structuredClone(r);
+      if(!setMissingPoint(next.addresses[k],options[select.value]))return;
+      confirm.disabled=true;
+      if(await replaceShop(next)){view=null;detail(next,k);}else confirm.disabled=false;
+    };
+    panel.append(select,confirm);
+  }
+  host.append(panel);
+}
 function updateBranch(r,k){
   const a=r.addresses[k],multi=r.addresses.length>1;
   recordView.key=a?.id;
@@ -1095,6 +1129,7 @@ function updateBranch(r,k){
   $('#branchSlot').innerHTML=button(icon('pin',20)+`<span class="grow">${esc(title)}<small>${esc(info)}</small></span>`+
     (multi?`<span>${r.addresses.length} 家</span>`+icon('down',15):icon('next',15)),
     multi?'branches:'+r.id:!a?'address:'+r.id:'options:'+id,'branchLine full');
+  locationChoices($('#branchSlot'),r,k);
   const url=a&&dpURL(a.url);
   dialog.querySelector(':scope > footer').innerHTML=(url?appLink('查看点评','light dp',url,dianpingAppURL(url)):'')+
     button(validLocation(a?.location)?'去这里 ↗'+(multi?`<small class="cut">${esc(title)}</small>`:''):'标记地图位置',
@@ -1206,8 +1241,9 @@ function openCollect(target,editing,raw,manual=false){
         zoom:location?17:14,onTap:(point,map)=>map.panTo(point)});
       return ()=>picker.map.getCenter().wrap();
     },
-    async commit(r,index){
+    async commit(r,index,hint){
     r=shareDefaults(r);
+    if(hint&&r.addresses[index])locationHints.set(r.addresses[index],hint);
     const previous=shops.findIndex(x=>x.id===r.id);
     const before=shops[previous];
     if(previous<0)shops.unshift(r);else shops[previous]=r;
@@ -1243,7 +1279,7 @@ function startSupplement(shop,text='',index){
     const db=inTrial?(await loadTrial(trialKey)).model:JSON.parse(localStorage.getItem(storage));
     return db.shops.find(s=>s.id===id);
   }
-  supplement({shops,dialog,sheet,esc,detail,openCollect,replaceShop,readSaved},shop,text,index);
+  supplement({shops,dialog,sheet,esc,detail,openCollect,replaceShop,readSaved,locationHints,locationChoices},shop,text,index);
 }
 let lastClip='';
 async function clipboardHint(){
