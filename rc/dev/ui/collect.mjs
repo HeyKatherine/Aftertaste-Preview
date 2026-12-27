@@ -1,5 +1,5 @@
 import {icon,dishArt} from './art.mjs?v=journal1';
-import {rankedPlaces,cityFor,locationQuery,singleStoreMatch,storeQuery,addressFallback} from '../../js/services/locate.mjs';
+import {rankedPlaces,cityFor,locationQuery,singleStoreMatch,storeQuery,matchByAddress} from '../../js/services/locate.mjs';
 import {validLocation} from '../../js/services/find.mjs';
 import {dpURL,norm,splitName,parseShare,categoryFor,inferCity} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
@@ -86,10 +86,10 @@ export function collect(ctx,target,editing,raw=''){
     other.innerHTML='其他分店 <span>'+(chosen.size?'已选 '+chosen.size+' 家':count?'发现 '+count+' 家':'查看更多')+' '+icon('next',15)+'</span>';
   };
   const notice=text=>{lookupNote=text;preview();};
-  let hint,door,point=null,lookupTask,queried=false;
+  let hint,door,addressMatch,point=null,lookupTask,queried=false;
   const lookup=next=>busy?lookupTask:(lookupTask=runLookup(next));
   function resetPoint(){
-    door=null;point=null;pinLabel='';skipped=false;
+    door=null;addressMatch=null;point=null;pinLabel='';skipped=false;
   }
 
   let generation=0,timer,options=[],chosen=new Set(),current=-1,more=false,page=0,busy=false;
@@ -199,7 +199,7 @@ export function collect(ctx,target,editing,raw=''){
     link=url;$('#storeURL').value=url;
     if(changed&&!val('city'))setCity();
     if(old.subcategory!==val('subcategory'))setCategory();
-    if(changed||old.city!==val('city')||old.street!==val('street')&&(!point||door))invalidate();
+    if(changed||old.city!==val('city')||old.street!==val('street')&&(!point||door||addressMatch))invalidate();
     else if(old.name!==val('name')||old.branch!==val('branch'))rename();
     closePart();
     if(imported&&!queried&&!busy&&!point&&current<0&&!skipped)scheduleLookup();
@@ -268,7 +268,7 @@ export function collect(ctx,target,editing,raw=''){
     if(!skip&&!draftPin)return;
     if(!skip&&draftPin.original)return closePart();
     generation++;clearTimeout(timer);busy=false;queried=true;lookupTask=null;
-    current=-1;door=null;hint=null;skipped=skip;pinLabel='';point=null;lookupNote='';
+    current=-1;resetPoint();hint=null;skipped=skip;lookupNote='';
     if(!skip){
       const p=draftPin;
       point={lat:p.lat,lng:p.lng};pinLabel=p.name;
@@ -319,7 +319,7 @@ export function collect(ctx,target,editing,raw=''){
     }
   }
   function eligible(a,i){
-    return i!==current&&!knownBranch(targetRow()?.addresses||[],a,val('name'))&&!sameAddress(a,entry());
+    return i!==current&&(!addressMatch?.amapId||a.amapId!==addressMatch.amapId)&&!knownBranch(targetRow()?.addresses||[],a,val('name'))&&!sameAddress(a,entry());
   }
   function list(){
     const rows=options.map((a,i)=>!eligible(a,i)?'':`
@@ -375,12 +375,14 @@ export function collect(ctx,target,editing,raw=''){
           options.push(exact);
         }
       }
-      if(!next&&!point&&!ranked.some(b=>b.score)&&!validLocation(editing?.location)){
-        notice('正在按楼栋和门牌查询…');
-        const matched=await addressFallback(entry(),search,ranked.length?async()=>[]:undefined);
+      if(!next&&!point&&f.street&&!ranked.some(b=>b.strong)&&!validLocation(editing?.location)){
+        notice('正在按地址匹配门店…');
+        const matched=await matchByAddress(f.name,address,ranked,siblings);
         if(!live()||run!==generation)return;
         if(matched){
-          door=matched;point=door.location;
+          if(matched.door)door=matched;
+          else addressMatch=matched;
+          point=matched.location;
         }
       }
       if(!next)hint={options:ranked};
@@ -438,7 +440,10 @@ export function collect(ctx,target,editing,raw=''){
       a.name ||= poi.name;a.street ||= poi.street;a.district ||= poi.district;
       if(!validLocation(editing?.location)){a.amapId=poi.amapId;a.location=poi.location;}
     }
-    if(point){a.location=point;a.amapId=null;a.locationSource=door?'door':'manual';}
+    if(point){
+      a.location=point;a.amapId=addressMatch?.amapId||null;
+      if(!addressMatch)a.locationSource=door?'door':'manual';
+    }
     let index;
     if(editing){
       if(a.dianpingId&&editing.dianpingId&&a.dianpingId!==editing.dianpingId)return message('识别为另一分店，请用「添加地址」追加。');

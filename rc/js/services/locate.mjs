@@ -94,6 +94,12 @@ export function locationQuery(brand='',address={}){
   return [name,branchName].filter(Boolean).join(' ');
 }
 
+export function mapResults({rows,total}){
+  const unique=total===1&&rows.length===1;
+  return rows.filter(p=>validLocation(p.location)).map(p=>({...p.location,name:p.name,
+    street:p.address,address:p.address,city:p.city,district:p.district,unique}));
+}
+
 // A map preview needs a full address match, not just the shortened search term.
 export function singleStoreMatch(brand,address,rows){
   if(!brand||!address||validLocation(address.location)||rows.length!==1)return;
@@ -128,14 +134,26 @@ export function buildingMatch(a,rows){
   if(matches.size===1)return matches.values().next().value;
 }
 
-export async function addressFallback(a,request=search,resolve=geocode){
-  if(validLocation(a.location)||!cityFor(a))return;
-  const q=addressQuery(a.street);
-  if(q&&q!==(a.street||'').trim()){
-    const match=buildingMatch(a,(await request(q,cityFor(a))).rows);
-    if(match)return match;
+// Use the same query and exact-match check as the map panel, before
+// considering a building. Reuse the response when the query drops a unit.
+export async function matchByAddress(brand,a,ranked,siblings=[],request=search,resolve=geocode){
+  const city=cityFor(a);
+  if(!city||!a.street?.trim()||validLocation(a.location)||ranked.some(b=>b.strong))return;
+  const q=locationQuery(brand,a);
+  const data=await request(q,city);
+  const match=singleStoreMatch(brand,a,mapResults(data));
+  if(match){
+    const p=data.rows[0];
+    if(p.id&&siblings.some(b=>b!==a&&b.amapId===p.id))return;
+    return {name:p.name,street:p.address,location:p.location,amapId:p.id,strong:true};
   }
-  return matchDoor(a,resolve);
+  // Ambiguous or conflicting store results need review, not a generic pin.
+  if(ranked.some(b=>b.score)||data.rows.some(p=>norm(splitName(p.name||'')[0])===norm(brand)))return;
+  if(q!==a.street.trim()){
+    const building=buildingMatch(a,data.rows);
+    if(building)return building;
+  }
+  if(!ranked.length)return matchDoor(a,resolve);
 }
 
 // A door number identifies the building, not the restaurant or the unit inside.
@@ -165,10 +183,8 @@ export async function lookupLocation(brand,a,siblings=[],request=search,resolve=
     const fallback=await request(brand,city);
     options=rankedPlaces(brand,a,rows.concat(fallback.rows),siblings);
   }
-  if(!options.some(b=>b.score)){
-    const door=await addressFallback(a,request,options.length?async()=>[]:resolve);
-    if(door)options.unshift(door);
-  }
+  const hit=await matchByAddress(brand,a,options,siblings,request,resolve);
+  if(hit)options.unshift(hit);
   return options;
 }
 export function setMissingPoint(a,b){

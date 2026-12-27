@@ -1,4 +1,4 @@
-import {cityFor,setMissingPoint,addressQuery,locationQuery,buildingMatch,singleStoreMatch} from '../../js/services/locate.mjs';
+import {cityFor,setMissingPoint,addressQuery,locationQuery,buildingMatch,mapResults,singleStoreMatch} from '../../js/services/locate.mjs';
 import {batchLocations} from './batch.mjs';
 import {backupPanel,backupHint} from './backup.mjs?v=8';
 import {identify,supplement,shareDefaults} from './supplement.mjs?v=7h';
@@ -435,11 +435,6 @@ function refreshPlaces(){
   btn.disabled=!q;
   status.textContent=local.length?'':q?'食单里没有匹配地点，可试试在线搜。':allPlaces?'食单中还没有标好位置的门店。':'';
   return {q,city,local,status,btn,run:++placeRun};
-}
-function mapResults({rows,total}){
-  const unique=total===1&&rows.length===1;
-  return rows.filter(p=>validLocation(p.location)).map(p=>({...p.location,name:p.name,
-    street:p.address,address:p.address,city:p.city,district:p.district,unique}));
 }
 async function onlinePlaces(q,city){
   if(!configured())return (await publicPlaces(q,city)).filter(validLocation);
@@ -1086,7 +1081,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC22 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC23 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
