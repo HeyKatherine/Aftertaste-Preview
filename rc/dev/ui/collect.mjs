@@ -22,6 +22,11 @@ export function collect(ctx,target,editing,raw=''){
     <div class="row">${input('branch','分店名称','placeholder="可选"')}<div class="city">${input('city','城市','placeholder="如 广州"')}</div></div>
     ${input('street','详细地址','placeholder="可稍后补充"')}
     <div id="lookupState" aria-live="polite"></div>
+    <div class="row"><input class="grow" type="search" enterkeyhint="search" id="locationQuery" aria-label="位置搜索词" placeholder="店名、简称或附近地标">
+      ${button('搜位置','searchLocation','light pill')}</div>
+    <small>搜索词不影响店名，选中后只更新地图位置。</small>
+    <div id="locationResults" aria-live="polite"></div>
+    <div class="row"><div id="pointState" class="sub grow" role="status"></div>${button('清除选点','clearPoint','sub','hidden')}</div>
     <div class="row">${input('district','商圈')}${input('price','人均 ¥','type="number" min="0" step=".01"')}${input('stars','点评评分')}</div>
     <div class="row">${input('subcategory','点评分类')}<label class="grow">我的分类<select id="category"><option value="">待分类</option>
       ${model.categories.map(c=>'<option>'+esc(c)+'</option>').join('')}</select></label></div>
@@ -31,9 +36,8 @@ export function collect(ctx,target,editing,raw=''){
      <label>收藏理由<textarea id="newNote" rows="2" placeholder="为什么想吃这家？"></textarea></label>
     </div>
     <h3>门店位置</h3>
-    <div id="pointState" class="sub"></div>
     <div id="inlineMap" class="map cross" hidden></div>
-    <div class="row">${button('地图选点','manualPoint','light grow')}${button('清除选点','clearPoint','sub','hidden')}</div>
+    <div class="row">${button('地图选点','manualPoint','light grow')}</div>
     ${mapReady?'<p class="sub">按城市查询高德。自动匹配结果可取消，其他分店勾选后才保存。</p>'+button('搜索同城门店','lookup','light full'):
       '<p class="sub">未配置高德。可直接保存文字地址，或粘贴其他门店的点评分享。自动搜索请到「我的 → 地图和剪贴板」设置。</p>'}
     <div id="candidates"></div><div id="bottomError" role="alert"></div>`,footer);
@@ -98,7 +102,55 @@ export function collect(ctx,target,editing,raw=''){
     const info={...fields(),url:link};
     $('#city').value=inferCity(info,shops);
   }
+  const query=$('#locationQuery'),results=$('#locationResults');
+  let queryRun=0,places=[];
+  function clearResults(){
+    queryRun++;places=[];results.replaceChildren();
+  }
+  async function searchLocation(){
+    const q=query.value.trim(),city=cityFor(entry());
+    clearResults();
+    if(!q){query.focus();results.textContent='输入店名、简称或地标试试';return;}
+    if(!city){results.textContent='请先填写城市';return;}
+    if(!$('#inlineMap').hidden){results.textContent='请先确认或清除地图选点';return;}
+    query.blur();
+    const run=queryRun;
+    const active=()=>live()&&run===queryRun&&cityFor(entry())===city;
+    results.textContent='正在搜索 '+city+' 的地点…';
+    try{
+      const rows=await ctx.onlinePlaces(q,city);
+      if(!active())return;
+      places=rows.slice(0,8);
+      results.innerHTML=places.map((p,i)=>button('<span>'+esc(p.name)+'<small>'+esc(p.street||city)+'</small></span>','chooseLocation:'+i,'choice light full')).join('')||
+        '没搜到位置，可换一个关键词。';
+    }catch{
+      if(active())results.textContent='位置搜索暂不可用，已选位置保持不变。';
+    }
+  }
+  query.onkeydown=e=>{
+    if(e.key==='Enter'&&!e.isComposing){e.preventDefault();searchLocation();}
+  };
+  function chooseLocation(i){
+    const place=places[i];
+    if(!place)return;
+    // The manual selection wins even if a share lookup is still pending.
+    generation++;clearTimeout(timer);busy=false;queried=true;lookupTask=null;
+    current=-1;door=null;hint=null;
+    point={lat:place.lat,lng:place.lng};
+    clearResults();
+    if(options.length)list();else $('#candidates').replaceChildren();
+    $('#lookupState').textContent='';
+    $('#pointState').textContent='已选位置 · '+place.name+(place.street?' · '+place.street:'');
+    $('[data-act="clearPoint"]').hidden=false;
+    update();
+  }
+  function rename(){
+    // A name edit can invalidate a pending brand lookup, never a selected point.
+    if(!point&&current<0&&$('#inlineMap').hidden&&!chosen.size)invalidate();
+    else if(options.length&&$('#inlineMap').hidden)list();
+  }
   function parse(){
+    clearResults();query.value='';
     invalidate();message('');locked=false;
     const data=parseShare(panel.value);
 
@@ -140,6 +192,7 @@ export function collect(ctx,target,editing,raw=''){
       rows.join('')+(more?button('加载更多','more','light full'):'')+
       (!visible.length?'<p>没有找到其他同城门店，可调整店名、城市或先保存。</p>':'');
     const available=options.filter(a=>!knownBranch(existing,a,val('name'))&&a!==options[current]&&!sameAddress(a,entry())).length;
+    if(point&&!door){$('#lookupState').textContent='';return update();}
     if(door){
       $('#lookupState').textContent='已按门牌定位 · '+door.street+'（楼栋位置）';
       return update();
@@ -262,6 +315,8 @@ export function collect(ctx,target,editing,raw=''){
   panel.oninput=parse;
   $('dialog').oninput=e=>{
     if(!live()||e.target===panel||e.target.matches('[data-select]'))return;
+    if(e.target===query){clearResults();return;}
+    if(['city','link','storeURL','owner'].includes(e.target.id))clearResults();
     message('');
     if(e.target.id==='link'){link=e.target.value;$('#storeURL').value=link;setCity();}
     if(e.target.id==='storeURL'){
@@ -271,7 +326,9 @@ export function collect(ctx,target,editing,raw=''){
     }
     if(e.target.id==='owner'){selected=e.target.value?Number(e.target.value):null;locked=true;}
     if(e.target.id==='subcategory')setCategory();
-    if(['name','branch','street','city','owner','link','storeURL'].includes(e.target.id))invalidate();
+    if(['name','branch'].includes(e.target.id))rename();
+    if(e.target.id==='street'&&(!point||door))invalidate();
+    if(['city','owner','link','storeURL'].includes(e.target.id))invalidate();
     update();
   };
   $('#candidates').onchange=e=>{
@@ -280,7 +337,9 @@ export function collect(ctx,target,editing,raw=''){
     update();
   };
   const commands={
+    searchLocation,chooseLocation,
     manualPoint(){
+      clearResults();
       const el=$('#inlineMap'),btn=$('[data-act="manualPoint"]');
       if(el.hidden){
         clearTimeout(timer);generation++;busy=false;$('#lookupState').textContent='';
@@ -301,7 +360,7 @@ export function collect(ctx,target,editing,raw=''){
     clearPoint(){resetPoint();$('#lookupState').textContent='';message('')},
 
     whole(){
-      invalidate();
+      rename();
       const data=parseShare(panel.value);
       $('#name').value=data.name+'（'+data.branch+'）';
       $('#branch').value='';
@@ -309,7 +368,7 @@ export function collect(ctx,target,editing,raw=''){
       locked=false;update();
     },
     split(){
-      invalidate();
+      rename();
       const data=parseShare(panel.value);
       $('#name').value=data.name;
       $('#branch').value=data.branch;
