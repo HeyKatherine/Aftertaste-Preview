@@ -76,7 +76,7 @@ export function collect(ctx,target,editing,raw=''){
     }
     const hasPoint=point||poi?.location||validLocation(editing?.location);
     const status=door?'已按门牌定位 · 楼栋位置':hasPoint?'已定位'+(pinLabel?' · '+pinLabel:''):
-      skipped?'暂未设置位置':lookupNote||(f.street?(mapReady?'确认位置':'添加地图位置'):'添加位置');
+      skipped?'暂未设置位置':lookupNote||(imported&&!mapReady?'未配置高德，自动定位未开启':imported&&!f.city?'请在编辑中补充城市':'')||(f.street?(mapReady?'确认位置':'添加地图位置'):'添加位置');
     const line=[f.city,f.district].filter(Boolean).join(' · ');
     $('#lookupState').innerHTML=(f.street?'<b>'+esc(f.street)+'</b>':'')+(line&&ticket?'<small>'+esc(line)+'</small>':'')+
       '<span class="'+(hasPoint?'matched':f.street?'attention':'')+'">'+(hasPoint?icon('check',15)+' ':'')+esc(status)+'</span>';
@@ -164,7 +164,7 @@ export function collect(ctx,target,editing,raw=''){
     clearResults();
     const city=cityFor(entry());
     $('#searchCity').value=city||ctx.defaultCity||'';
-    $('#placeCaption').textContent=[val('name'),val('branch'),val('street')].filter(Boolean).join(' · ');
+    $('#placeCaption').textContent=(mapReady?'':'自动定位需在「我的 → 地图和剪贴板」配置高德。')+[val('name'),val('branch'),val('street')].filter(Boolean).join(' · ');
     const poi=options[current],at=point||poi?.location||editing?.location;
     draftPin=validLocation(at)?{...at,name:pinLabel||poi?.name||'已标记位置',original:true}:null;
     $('[data-act="skipPin"]').textContent=validLocation(editing?.location)?'保留原位置':'暂不设置';
@@ -195,6 +195,7 @@ export function collect(ctx,target,editing,raw=''){
     if(changed||old.city!==val('city')||old.street!==val('street')&&(!point||door))invalidate();
     else if(old.name!==val('name')||old.branch!==val('branch'))rename();
     closePart();
+    if(imported&&!queried&&!busy&&!point&&current<0&&!skipped)scheduleLookup();
   }
   function closePart(){
     const part=host.querySelector('dialog[open]');
@@ -258,6 +259,7 @@ export function collect(ctx,target,editing,raw=''){
         if(!val('street'))$('#street').value=p.street||'';
       }
     }
+    message('');
     if(options.length)list();
     closePart();
   }
@@ -285,7 +287,12 @@ export function collect(ctx,target,editing,raw=''){
     $('#links').innerHTML=data.urls.length>1?'<label>选择门店链接<select id="link">'+data.urls.map(u=>'<option>'+esc(u)+'</option>').join('')+'</select></label>':
       '';
     setCategory();update();
-    if(mapReady&&!validLocation(editing?.location)&&data.url&&val('name')&&val('city')&&(!target||norm(data.name)===norm(target.name))){
+    if(imported)scheduleLookup();
+  }
+  function scheduleLookup(){
+    if(mapReady&&!validLocation(editing?.location)&&link&&val('name')&&val('city')&&
+      (!target||norm(parseShare(panel.value).name)===norm(target.name))){
+      clearTimeout(timer);
       notice('正在确认位置…');
       timer=setTimeout(()=>lookup(),450);
     }
@@ -332,7 +339,21 @@ export function collect(ctx,target,editing,raw=''){
         const a=candidate(p,f.name,f.city);
         if(a&&!options.some(b=>sameAddress(a,b)))options.push(a);
       }
-      const ranked=rankedPlaces(f.name,{...entry(),city:f.city},results,targetRow()?.addresses);
+      const address={...entry(),city:f.city},siblings=targetRow()?.addresses;
+      let ranked=rankedPlaces(f.name,address,results,siblings);
+      // A descriptive suffix may only exist on Dianping. Require an exact
+      // short brand and street match, and never import its other branches.
+      const short=f.name.match(/^([a-z][a-z0-9&'-]{3,})\s+(?=.*[烘焙蛋糕茶饮餐咖啡])/i)?.[1];
+      if(!next&&short&&f.street&&!ranked.some(b=>b.score)){
+        const extra=await search(storeQuery(short,address),f.city).catch(()=>({rows:[]}));
+        if(!live()||run!==generation)return;
+        const matches=rankedPlaces(short,address,results.concat(extra.rows),siblings);
+        const exact=matches.find(b=>b.strong&&b.score>=2);
+        if(exact){
+          ranked=matches;
+          options.push(exact);
+        }
+      }
       if(!next&&!point&&!ranked.some(b=>b.score)&&!validLocation(editing?.location)){
         notice('正在按楼栋和门牌查询…');
         const matched=await addressFallback(entry(),search,ranked.length?async()=>[]:undefined);

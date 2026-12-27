@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>更新回味 RC</title>
+<style>
+body{margin:12vh auto;padding:24px;max-width:420px;font:16px/1.6 system-ui;background:#fff7d9;color:#24231f}
+a,button{display:block;text-align:center;background:#222;color:#fff;text-decoration:none;border:0;border-radius:32px;padding:14px 20px;font:inherit}
+button{width:100%;background:#ffe27c;color:#222}
+[hidden]{display:none}
+</style>
+<h1>回味 RC</h1>
+<p role="status">正在检查更新…</p>
+<button hidden>重试</button>
+<a hidden href="./">打开回味 RC</a>
+<script type="module">
+const status=document.querySelector('p'),retry=document.querySelector('button');
+retry.onclick=()=>location.reload();
+try{
+  const reg=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
+  await reg.update();
+  const deadline=Date.now()+45000;
+  while(reg.installing||reg.waiting||reg.active?.state!=='activated'){
+    if(Date.now()>deadline)throw Error();
+    reg.waiting?.postMessage('activate-rc');
+    await new Promise(resolve=>setTimeout(resolve,200));
+  }
+  const response=await fetch('./dev/ui/collect.mjs',{cache:'no-store'});
+  if(!response.ok||!(await response.text()).includes('function scheduleLookup('))throw Error();
+  status.textContent='新版收藏页已就绪。若从主屏幕使用，请回到原入口重新打开。';
+  document.querySelector('a').hidden=false;
+}catch{
+  status.textContent='未能确认更新。请联网重试，无需清除网站数据。';
+  retry.hidden=false;
+}
+</script>
+</html>
