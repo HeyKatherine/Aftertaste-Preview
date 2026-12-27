@@ -1,4 +1,4 @@
-import {cityFor,setMissingPoint,addressQuery,buildingMatch} from '../../js/services/locate.mjs';
+import {cityFor,setMissingPoint,addressQuery,locationQuery,buildingMatch} from '../../js/services/locate.mjs';
 import {batchLocations} from './batch.mjs';
 import {backupPanel,backupHint} from './backup.mjs?v=8';
 import {identify,supplement,shareDefaults} from './supplement.mjs?v=7h';
@@ -518,7 +518,7 @@ function gps(direct=false){
 function pick(r,k){
   const address=r?.addresses[k];
   const located=validLocation(address?.location);
-  const query=addressQuery(address?.street)||address?.name||r?.name;
+  const query=locationQuery(r?.name,address);
   moveTo={r,k,points:[]};
   sheet(r?'标记门店位置':'选择找店中心',`
     <p>${r?esc([r.name,address?.name,address?.street].filter(Boolean).join(' · ')):'拖动地图或点击地点，将十字对准目的地。'}</p>
@@ -1072,7 +1072,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC19 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC20 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>

@@ -1,5 +1,5 @@
 import {icon,dishArt} from './art.mjs?v=journal1';
-import {rankedPlaces,cityFor,storeQuery,addressFallback} from '../../js/services/locate.mjs';
+import {rankedPlaces,cityFor,locationQuery,storeQuery,addressFallback} from '../../js/services/locate.mjs';
 import {validLocation} from '../../js/services/find.mjs';
 import {dpURL,norm,splitName,parseShare,categoryFor,inferCity} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
@@ -148,7 +148,7 @@ export function collect(ctx,target,editing,raw=''){
     $('#city').value=inferCity(info,shops);
   }
   const query=$('#locationQuery'),results=$('#locationResults'),mapSheet=$('#collectMap');
-  let queryRun=0,places=[],draftPin,mapControl,branchSnapshot;
+  let customQuery=false,queryRun=0,places=[],draftPin,mapControl,branchSnapshot;
   function clearResults(){
     queryRun++;places=[];results.replaceChildren();
   }
@@ -162,7 +162,8 @@ export function collect(ctx,target,editing,raw=''){
   }
   function openPosition(){
     clearResults();
-    const city=cityFor(entry());
+    const address=entry(),city=cityFor(address);
+    if(!customQuery||!query.value.trim())query.value=locationQuery(val('name'),address);
     $('#searchCity').value=city||ctx.defaultCity||'';
     $('#placeCaption').textContent=(mapReady?'':'自动定位需在「我的 → 地图和剪贴板」配置高德。')+[val('name'),val('branch'),val('street')].filter(Boolean).join(' · ');
     const poi=options[current],at=point||poi?.location||editing?.location;
@@ -269,7 +270,7 @@ export function collect(ctx,target,editing,raw=''){
   }
 
   function parse(){
-    clearResults();query.value='';
+    clearResults();customQuery=false;query.value='';
     invalidate();message('');locked=false;
     const data=parseShare(panel.value);
 
@@ -439,6 +440,7 @@ export function collect(ctx,target,editing,raw=''){
   panel.oninput=parse;
   $('dialog').oninput=e=>{
     if(!live()||editSnapshot||e.target===panel||e.target.matches('[data-select]'))return;
+    if(e.target===query)customQuery=!!query.value.trim();
     if(e.target===query||e.target.id==='searchCity'){
       clearResults();$('#matchRows').replaceChildren();return;
     }

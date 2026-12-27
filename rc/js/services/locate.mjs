@@ -85,6 +85,15 @@ export function addressQuery(street){
   return clean||raw;
 }
 
+// Only trim the search suggestion. The original address stays on the record.
+export function locationQuery(brand='',address={}){
+  const street=addressQuery(address.street);
+  if(street)return street;
+  const name=(brand||'').trim(),branchName=(address.name||'').trim();
+  if(branchName&&norm(branchName).startsWith(norm(name)))return branchName;
+  return [name,branchName].filter(Boolean).join(' ');
+}
+
 export function buildingMatch(a,rows){
   const city=cityFor(a);
   if(!city||validLocation(a.location))return;
