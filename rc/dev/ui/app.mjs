@@ -568,7 +568,7 @@ async function picked(){
   if(!r)return setOrigin({lat,lng},'地图选点');
   const next=structuredClone(r);
   if(k==null)next.addresses.push({name:r.name,id:Utils.uuid(),location:{lat,lng}});
-  else Object.assign(next.addresses[k],{location:{lat,lng},amapId:null});
+  else Object.assign(next.addresses[k],{location:{lat,lng},amapId:null,locationSource:'manual'});
   view=null;
   if(await replaceShop(next))detail(next,k);
 }
@@ -1054,7 +1054,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC14 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC15 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
@@ -1124,7 +1124,7 @@ function updateBranch(r,k){
   recordView.key=a?.id;
   const place=a&&locationLabel(a),addr=place?.address;
   const title=a?(multi?place.title:(addr||place.title)):'补充门店地址';
-  const info=a?[multi&&place.line,!validLocation(a.location)?(a.street?'地址已保存 · 未在地图标记':'未在地图标记'):state.origin?'距'+reference()+' '+fmt(distance(a)):''].filter(Boolean).join(' · '):'';
+  const info=a?[multi&&place.line,a.locationSource==='door'&&validLocation(a.location)&&'按门牌定位 · 楼栋位置',!validLocation(a.location)?(a.street?'地址已保存 · 未在地图标记':'未在地图标记'):state.origin?'距'+reference()+' '+fmt(distance(a)):''].filter(Boolean).join(' · '):'';
   const id=r.id+':'+k;
   $('#branchSlot').innerHTML=button(icon('pin',20)+`<span class="grow">${esc(title)}<small>${esc(info)}</small></span>`+
     (multi?`<span>${r.addresses.length} 家</span>`+icon('down',15):icon('next',15)),

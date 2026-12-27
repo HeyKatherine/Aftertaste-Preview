@@ -209,7 +209,7 @@ export function supplement(ctx,target,text='',preferred){
           const options=await lookupLocation(next.name,address,next.addresses);
           const matched=setMissingPoint(address,options.find(b=>b.strong));
           if(!matched)ctx.locationHints.set(address,{options});
-          result=matched?'已匹配地图位置':'地址已保存';
+          result=matched?(address.locationSource==='door'?'已按门牌定位 · 楼栋位置':'已匹配地图位置'):'地址已保存';
         }catch(e){result='位置匹配失败 · '+e.message;}
         if(!save.isConnected||!dialog.open||!shops.includes(shop))return;
         $('.content').inert=false;

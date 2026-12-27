@@ -1,7 +1,7 @@
 import {norm,splitName,inferCity} from './dianping.mjs';
 import {candidate} from './branches.mjs';
 import {validLocation} from './find.mjs';
-import {search} from './places.mjs';
+import {search,geocode} from './places.mjs';
 
 const short=s=>(s||'').trim().replace(/(特别行政区|市)$/,'');
 export function cityFor(a){
@@ -76,7 +76,24 @@ export function rankedPlaces(brand,a,rows,siblings=[]){
   if(options.filter(b=>b.score).length!==1)for(const b of options)b.strong=false;
   return options;
 }
-export async function lookupLocation(brand,a,siblings=[],request=search){
+// A door number identifies the building, not the restaurant or the unit inside.
+export async function matchDoor(a,resolve=geocode){
+  const city=cityFor(a);
+  if(!city||validLocation(a.location))return;
+  const door=local(a.street,city).match(roadPrefix)?.[1];
+  if(!door)return;
+  const rows=await resolve(city+'市'+door,city);
+  if(rows.length!==1)return;
+  const g=rows[0];
+  if(!validLocation(g.location)||!['门牌号','门牌'].includes(g.level))return;
+  const full=g.formatted.normalize('NFKC').replace(/\s/g,'').replace(/^.{2,6}?省/,'');
+  if(g.city&&short(g.city)!==city)return;
+  if(!g.city&&!full.startsWith(city+'市'))return;
+  const returned=local(full,city);
+  if(returned!==door&&returned!==g.district+door)return;
+  return {name:'门牌位置',street:door,location:g.location,door:true,strong:true};
+}
+export async function lookupLocation(brand,a,siblings=[],request=search,resolve=geocode){
   const city=cityFor(a);
   if(!city||!brand||validLocation(a.location))return [];
   const query=storeQuery(brand,a);
@@ -86,11 +103,16 @@ export async function lookupLocation(brand,a,siblings=[],request=search){
     const fallback=await request(brand,city);
     options=rankedPlaces(brand,a,rows.concat(fallback.rows),siblings);
   }
+  if(!options.length){
+    const door=await matchDoor(a,resolve);
+    if(door)options.push(door);
+  }
   return options;
 }
 export function setMissingPoint(a,b){
   if(!a||validLocation(a.location)||!validLocation(b?.location))return false;
   a.location={lat:b.location.lat,lng:b.location.lng};
   a.amapId=b.amapId||null;
+  if(b.door)a.locationSource='door';
   return true;
 }

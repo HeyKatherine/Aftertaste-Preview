@@ -58,12 +58,34 @@ function load() {
   window._AMapSecurityConfig={securityJsCode:securityCode};
   sdk=new Promise((resolve,reject)=>{
     const script=document.createElement('script');
-    script.src='https://webapi.amap.com/maps?v=2.0&key='+encodeURIComponent(key)+'&plugin=AMap.PlaceSearch';
+    script.src='https://webapi.amap.com/maps?v=2.0&key='+encodeURIComponent(key)+'&plugin=AMap.PlaceSearch,AMap.Geocoder';
     script.onload=()=>window.AMap?.PlaceSearch?resolve(window.AMap):reject(new Error('高德服务未加载，请核对配置'));
     script.onerror=()=>reject(new Error('高德加载失败，请检查网络'));
     document.head.append(script);
   }).catch(error=>{sdk=null;throw error;});
   return sdk;
+}
+function coordinates(p){
+  const lng=Number(p?.getLng?.()??p?.lng),lat=Number(p?.getLat?.()??p?.lat);
+  return lng>0&&lng<=180&&lat>0&&lat<=90?Utils.gcj02ToWgs84(lng,lat):null;
+}
+export async function geocode(address,city){
+  const api=await load();
+  if(!api.Geocoder)throw Error('高德地址查询未加载');
+  let timeout;
+  try{
+    return await new Promise((resolve,reject)=>{
+      timeout=setTimeout(()=>reject(Error('高德地址查询超时')),6500);
+      new api.Geocoder({city}).getLocation(address,(status,data)=>{
+        if(status==='no_data')return resolve([]);
+        if(status!=='complete'||!Array.isArray(data?.geocodes))return reject(searchFailure(data));
+        resolve(data.geocodes.map(g=>({
+          city:String(g.addressComponent?.city||''),district:String(g.addressComponent?.district||''),
+          formatted:String(g.formattedAddress||''),level:g.level,location:coordinates(g.location)
+        })));
+      });
+    });
+  }finally{clearTimeout(timeout);}
 }
 async function request(keyword,city,pageIndex){
   const api=await load();
@@ -73,11 +95,9 @@ async function request(keyword,city,pageIndex){
       if(status==='no_data'&&(!data?.infocode||String(data.infocode)==='10000'))return resolve({rows:[],more:false});
       if(status!=='complete'||!Array.isArray(data?.poiList?.pois))return reject(searchFailure(data));
       const rows=data.poiList.pois.map(p=>{
-        const lng=Number(p.location?.getLng?.()??p.location?.lng);
-        const lat=Number(p.location?.getLat?.()??p.location?.lat);
         return {id:p.id,name:p.name,address:String(p.address||''),district:p.adname||'',
           city:Utils.shortCityName(p.cityname||''),
-          location:lng>0&&lng<=180&&lat>0&&lat<=90?Utils.gcj02ToWgs84(lng,lat):null};
+          location:coordinates(p.location)};
       });
       resolve({rows,more:rows.length>0 && pageIndex*20<Number(data.poiList.count)});
     });

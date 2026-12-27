@@ -1,4 +1,4 @@
-import {rankedPlaces,cityFor,storeQuery} from '../../js/services/locate.mjs';
+import {rankedPlaces,cityFor,storeQuery,matchDoor} from '../../js/services/locate.mjs';
 import {validLocation} from '../../js/services/find.mjs';
 import {dpURL,norm,parseShare,categoryFor,inferCity} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
@@ -40,10 +40,10 @@ export function collect(ctx,target,editing,raw=''){
   $('dialog').classList.add('editing','collecting');
   const panel=$('#share');
   let hint;
-  let point=null,readPoint,lookupTask,queried=false;
+  let door,point=null,readPoint,lookupTask,queried=false;
   const lookup=next=>busy?lookupTask:(lookupTask=runLookup(next));
   function resetPoint(){
-    point=null;$('#inlineMap').hidden=true;$('#pointState').textContent=validLocation(editing?.location)?'已保留原地图位置，手动重新选点才会修改。':'';
+    door=null;point=null;$('#inlineMap').hidden=true;$('#pointState').textContent=validLocation(editing?.location)?'已保留原地图位置，手动重新选点才会修改。':'';
     $('[data-act="clearPoint"]').hidden=true;
     $('[data-act="manualPoint"]').textContent='地图选点';
   }
@@ -140,7 +140,11 @@ export function collect(ctx,target,editing,raw=''){
       rows.join('')+(more?button('加载更多','more','light full'):'')+
       (!visible.length?'<p>没有找到其他同城门店，可调整店名、城市或先保存。</p>':'');
     const available=options.filter(a=>!knownBranch(existing,a,val('name'))&&a!==options[current]&&!sameAddress(a,entry())).length;
-    const reason=!returned?'高德未返回地点，请核对城市和店名':!options.length?'高德返回的地点未匹配品牌或城市，请尝试品牌简称':'仅有本店或已收藏门店';
+    if(door){
+      $('#lookupState').textContent='已按门牌定位 · '+door.street+'（楼栋位置）';
+      return update();
+    }
+    const reason=!returned?'高德未返回地点，请核对城市和店名':!options.length?'未找到同城同名门店，地址仍可保存':'仅有本店或已收藏门店';
     $('#lookupState').innerHTML=button((current>=0?'已匹配本店':'核对定位')+(available?' · '+esc(val('city'))+'另有 '+available+' 家候选 · 查看并添加 ↓':' · '+reason+(more?'，可加载更多':'')+' ↓'),'jump','on full');
     update();
   }
@@ -150,7 +154,7 @@ export function collect(ctx,target,editing,raw=''){
     const f=fields();
     f.city=Utils.shortCityName(f.city);
     if(!f.name||!f.city)return message('搜索前请填写店名和城市。');
-    if(!next){const pinned=point;invalidate();if(pinned){point=pinned;$('#pointState').textContent='已保留手动选点';$('[data-act="clearPoint"]').hidden=false;}}
+    if(!next){const pinned=door?null:point;invalidate();if(pinned){point=pinned;$('#pointState').textContent='已保留手动选点';$('[data-act="clearPoint"]').hidden=false;}}
     const run=generation;
     busy=true;message('');
     $('#lookupState').textContent='正在匹配高德门店，未匹配时仍会保存文字地址…';
@@ -172,6 +176,16 @@ export function collect(ctx,target,editing,raw=''){
         if(a&&!options.some(b=>sameAddress(a,b)))options.push(a);
       }
       const ranked=rankedPlaces(f.name,{...entry(),city:f.city},results,targetRow()?.addresses);
+      if(!next&&!point&&!ranked.length&&!validLocation(editing?.location)){
+        $('#lookupState').textContent='未匹配到店名，正在按门牌查询…';
+        const matched=await matchDoor(entry());
+        if(!live()||run!==generation)return;
+        if(matched){
+          door=matched;point=door.location;
+          $('#pointState').textContent='已按门牌定位 · '+door.street;
+          $('[data-act="clearPoint"]').hidden=false;
+        }
+      }
       if(!next)hint={options:ranked};
       const hit=ranked.find(b=>b.strong);
       if(!point&&!next&&hit&&!validLocation(editing?.location)){
@@ -226,7 +240,7 @@ export function collect(ctx,target,editing,raw=''){
       a.name ||= poi.name;a.street ||= poi.street;a.district ||= poi.district;
       if(!validLocation(editing?.location)){a.amapId=poi.amapId;a.location=poi.location;}
     }
-    if(point){a.location=point;a.amapId=null;}
+    if(point){a.location=point;a.amapId=null;a.locationSource=door?'door':'manual';}
     let index;
     if(editing){
       if(a.dianpingId&&editing.dianpingId&&a.dianpingId!==editing.dianpingId)return message('识别为另一分店，请用「添加地址」追加。');
@@ -278,13 +292,13 @@ export function collect(ctx,target,editing,raw=''){
         el.scrollIntoView({block:'center'});
       }else{
         const {lat,lng}=readPoint();
-        point={lat,lng};current=-1;el.hidden=true;
+        door=null;point={lat,lng};current=-1;el.hidden=true;
         btn.textContent='重新选点';message('');
         $('#pointState').textContent='已选点 · '+lat.toFixed(5)+', '+lng.toFixed(5);
         if(options.length)list();
       }
     },
-    clearPoint(){resetPoint();message('')},
+    clearPoint(){resetPoint();$('#lookupState').textContent='';message('')},
 
     whole(){
       invalidate();
