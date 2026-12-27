@@ -519,16 +519,21 @@ function pick(r,k){
   const address=r?.addresses[k];
   const located=validLocation(address?.location);
   const query=locationQuery(r?.name,address);
-  moveTo={r,k,points:[]};
+  moveTo={r,k,points:[],run:0};
   sheet(r?'标记门店位置':'选择找店中心',`
     <p>${r?esc([r.name,address?.name,address?.street].filter(Boolean).join(' · ')):'拖动地图或点击地点，将十字对准目的地。'}</p>
-    ${r?'<div class="search"><input id="pinQuery" aria-label="搜索门店或地址">'+button('在线搜','searchPin','solid pill')+'</div><div id="pinResults" role="status"></div><small>选择搜索结果或移动地图，将十字对准门店。只保存地图位置，保留原地址。</small>':''}
+    ${r?'<div class="search"><input id="pinQuery" aria-label="搜索门店或地址">'+button('在线搜','searchPin','solid pill')+'</div><div id="pinResults" role="status"></div><small>搜索来源 · '+(configured()?'高德':'Photon')+'。选择结果或拖动地图，确认后只保存位置。</small>':''}
     <div class="map cross" id="pickMap">${tiles()}</div>
     <p class="sub" id="coords"></p>`,button(r?'保存地图位置':'以这里为中心','picked','solid',r&&!located?'disabled':''));
   if(r){
     const input=$('#pinQuery');
     input.value=query;
-    input.oninput=()=>{moveTo.points=[];$('#pinResults').replaceChildren();};
+    input.oninput=()=>{
+      moveTo.run++;
+      moveTo.points=[];
+      $('#pinResults').replaceChildren();
+      dialog.querySelector('[data-act=searchPin]').disabled=false;
+    };
     input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();searchPin();}};
   }
   const centre=(located&&address.location)||state.origin||view?.centre||liveMap?.map.getCenter()||shops.flatMap(s=>s.addresses).find(a=>a.location)?.location||guangzhou;
@@ -537,7 +542,7 @@ function pick(r,k){
   picker=createMap($('#pickMap'),{centre,myPosition,zoom:located?17:13,pick:true,onMove,onBrowse:enableSave,
     onTap:(p,m)=>{m.panTo(p,{animate:false});enableSave();}});
   onMove(centre);
-  if(!located&&address&&configured()&&cityFor(address)&&query&&query!==address.street?.trim()&&address.street)searchPin();
+  if(r&&query)searchPin();
 }
 async function searchPin(){
   const input=$('#pinQuery'),results=$('#pinResults'),btn=dialog.querySelector('[data-act=searchPin]');
@@ -547,11 +552,12 @@ async function searchPin(){
   input.blur();
   btn.disabled=true;
   results.textContent='正在搜索…';
-  const current=()=>dialog.open&&results.isConnected&&input.value.trim()===q;
+  const run=++moveTo.run;
+  const current=()=>dialog.open&&results.isConnected&&moveTo.run===run&&input.value.trim()===q;
   try{
     const a=r.addresses[k];
-    const city=a?cityFor(a):'';
-    const auto=configured()&&a&&!validLocation(a.location)&&q===addressQuery(a.street)&&city;
+    const city=(a&&cityFor(a))||commonCity()||'';
+    const auto=configured()&&a&&!validLocation(a.location)&&q===addressQuery(a.street)&&cityFor(a);
     let rows;
     if(auto){
       const data=await search(q,city);
@@ -571,7 +577,7 @@ async function searchPin(){
     results.innerHTML=moveTo.points.map((p,i)=>button(esc([p.name,p.street].filter(Boolean).join(' · ')),'pinResult:'+i,'choice light')).join('')||'没搜到，可改搜商场名或直接在地图上标记。';
   }catch{
     if(current())results.textContent='在线搜索暂不可用，可直接在地图上标记。';
-  }finally{btn.disabled=false;}
+  }finally{if(current())btn.disabled=false;}
 }
 function pinResult(i){
   moveTo.door=false;
@@ -1072,7 +1078,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC20 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC21 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>

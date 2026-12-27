@@ -148,15 +148,18 @@ export function collect(ctx,target,editing,raw=''){
     $('#city').value=inferCity(info,shops);
   }
   const query=$('#locationQuery'),results=$('#locationResults'),mapSheet=$('#collectMap');
-  let customQuery=false,queryRun=0,places=[],draftPin,mapControl,branchSnapshot;
+  let showHints=false,customQuery=false,queryRun=0,places=[],draftPin,mapControl,branchSnapshot;
   function clearResults(){
     queryRun++;places=[];results.replaceChildren();
+    $('[data-act=searchLocation]').disabled=false;
+    showHints=false;$('#matchRows').replaceChildren();
   }
   function showSelection(){
     $('#pointState').textContent=draftPin?.name||'搜索地点，或拖动地图将十字对准门店';
     $('[data-act="confirmPin"]').disabled=!draftPin;
   }
   function suggestions(){
+    if(!showHints)return;
     $('#matchRows').innerHTML=(hint?.options||[]).slice(0,6).map((a,i)=>
       button('<span>'+esc(a.name)+'<small>'+esc(a.street)+'</small></span>','suggest:'+i,'choice light full')).join('');
   }
@@ -165,15 +168,17 @@ export function collect(ctx,target,editing,raw=''){
     const address=entry(),city=cityFor(address);
     if(!customQuery||!query.value.trim())query.value=locationQuery(val('name'),address);
     $('#searchCity').value=city||ctx.defaultCity||'';
-    $('#placeCaption').textContent=(mapReady?'':'自动定位需在「我的 → 地图和剪贴板」配置高德。')+[val('name'),val('branch'),val('street')].filter(Boolean).join(' · ');
+    $('#placeCaption').textContent=(mapReady?'':'地点搜索使用 Photon。')+[val('name'),val('branch'),val('street')].filter(Boolean).join(' · ');
     const poi=options[current],at=point||poi?.location||editing?.location;
     draftPin=validLocation(at)?{...at,name:pinLabel||poi?.name||'已标记位置',original:true}:null;
     $('[data-act="skipPin"]').textContent=validLocation(editing?.location)?'保留原位置':'暂不设置';
-    suggestions();showSelection();
+    showSelection();
     mapSheet.showModal();
     mapControl=ctx.mountPoint($('#inlineMap'),draftPin,p=>{
       draftPin={lat:p.lat,lng:p.lng,name:'地图选点'};showSelection();
     });
+    if(query.value.trim()&&val('searchCity'))searchLocation(true);
+    else if(query.value.trim())results.textContent='请先填写城市，再搜索门店';
   }
   function editCollect(){
     editSnapshot={values:fields(),url:val('storeURL'),split:$('#splitHint').innerHTML};
@@ -218,12 +223,14 @@ export function collect(ctx,target,editing,raw=''){
       if(e.target===part&&e.clientY<part.getBoundingClientRect().top)closePart();
     };
   }
-  async function searchLocation(){
+  async function searchLocation(onOpen=false){
     const q=query.value.trim(),city=val('searchCity');
-    clearResults();$('#matchRows').replaceChildren();
+    clearResults();
     if(!q){query.focus();results.textContent='输入店名、简称或地标试试';return;}
     if(!city){$('#searchCity').focus();results.textContent='请先填写城市';return;}
     query.blur();
+    const btn=$('[data-act=searchLocation]');
+    btn.disabled=true;
     const run=queryRun;
     const active=()=>live()&&mapSheet.open&&run===queryRun;
     results.textContent='正在搜索 '+city+' 的地点…';
@@ -235,6 +242,12 @@ export function collect(ctx,target,editing,raw=''){
         '没搜到位置，可换一个关键词。';
     }catch{
       if(active())results.textContent='位置搜索暂不可用，已选位置保持不变。';
+    }finally{
+      if(active()){
+        btn.disabled=false;
+        showHints=onOpen&&!customQuery&&!places.length;
+        suggestions();
+      }
     }
   }
   query.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();searchLocation()}};
@@ -442,7 +455,7 @@ export function collect(ctx,target,editing,raw=''){
     if(!live()||editSnapshot||e.target===panel||e.target.matches('[data-select]'))return;
     if(e.target===query)customQuery=!!query.value.trim();
     if(e.target===query||e.target.id==='searchCity'){
-      clearResults();$('#matchRows').replaceChildren();return;
+      clearResults();return;
     }
     message('');
     if(e.target.id==='link'){link=e.target.value;$('#storeURL').value=link;setCity();}
@@ -457,7 +470,7 @@ export function collect(ctx,target,editing,raw=''){
     update();
   };
   const commands={
-    searchLocation,openPosition,closePart,
+    searchLocation:()=>searchLocation(),openPosition,closePart,
     chooseLocation:i=>selectPoint(places[i]),
     suggest(i){
       const b=hint?.options[i];
