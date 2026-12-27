@@ -99,7 +99,7 @@ async function request(keyword,city,pageIndex){
           city:Utils.shortCityName(p.cityname||''),
           location:coordinates(p.location)};
       });
-      resolve({rows,more:rows.length>0 && pageIndex*20<Number(data.poiList.count)});
+      resolve({rows,total:Number(data.poiList.count)||rows.length,more:rows.length>0 && pageIndex*20<Number(data.poiList.count)});
     });
   });
 }
@@ -136,7 +136,13 @@ export async function publicPlaces(keyword,city){
     const response=await fetch('https://photon.komoot.io/api/?'+new URLSearchParams({limit:8,q}),
       {signal:controller.signal,credentials:'omit'});
     if(!response.ok)throw Error('搜索服务暂不可用');
-    const rows=placeResults((await response.json()).features);
+    const {features=[]}=await response.json();
+    const rows=placeResults(features);
+    // A single visible row after filtering/deduplication can still be ambiguous.
+    if(features.length===1&&rows.length===1){
+      const {city,district,street,housenumber}=features[0].properties;
+      Object.assign(rows[0],{unique:true,city,district,address:[street,housenumber].filter(Boolean).join('')});
+    }
     if(cache.size>=40)cache.delete(cache.keys().next().value);
     cache.set(q,rows);
     return rows;

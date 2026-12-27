@@ -94,6 +94,20 @@ export function locationQuery(brand='',address={}){
   return [name,branchName].filter(Boolean).join(' ');
 }
 
+// A map preview needs a full address match, not just the shortened search term.
+export function singleStoreMatch(brand,address,rows){
+  if(!brand||!address||validLocation(address.location)||rows.length!==1)return;
+  const p=rows[0],city=cityFor(address);
+  if(!p.unique||!validLocation(p)||!city||short(p.city)!==city||!p.name)return;
+  const [base,store]=splitName(p.name);
+  const expected=branch(address);
+  if(norm(p.name)!==norm(brand)&&norm(base)!==norm(brand))return;
+  if(store&&expected&&norm(expected)!==norm(brand)&&norm(store)!==norm(expected))return;
+  const street=streetKey(address.street,city,p.district);
+  const other=streetKey(p.address,city,p.district);
+  if(street.length>=4&&street===other)return p;
+}
+
 export function buildingMatch(a,rows){
   const city=cityFor(a);
   if(!city||validLocation(a.location))return;

@@ -1,4 +1,4 @@
-import {cityFor,setMissingPoint,addressQuery,locationQuery,buildingMatch} from '../../js/services/locate.mjs';
+import {cityFor,setMissingPoint,addressQuery,locationQuery,buildingMatch,singleStoreMatch} from '../../js/services/locate.mjs';
 import {batchLocations} from './batch.mjs';
 import {backupPanel,backupHint} from './backup.mjs?v=8';
 import {identify,supplement,shareDefaults} from './supplement.mjs?v=7h';
@@ -436,10 +436,14 @@ function refreshPlaces(){
   status.textContent=local.length?'':q?'食单里没有匹配地点，可试试在线搜。':allPlaces?'食单中还没有标好位置的门店。':'';
   return {q,city,local,status,btn,run:++placeRun};
 }
+function mapResults({rows,total}){
+  const unique=total===1&&rows.length===1;
+  return rows.filter(p=>validLocation(p.location)).map(p=>({...p.location,name:p.name,
+    street:p.address,address:p.address,city:p.city,district:p.district,unique}));
+}
 async function onlinePlaces(q,city){
   if(!configured())return (await publicPlaces(q,city)).filter(validLocation);
-  return (await search(q,city)).rows.filter(p=>validLocation(p.location))
-    .map(p=>({...p.location,name:p.name,street:p.address}));
+  return mapResults(await search(q,city));
 }
 async function searchPlace(){
   if(dialog.querySelector('[data-act=searchPlace]').disabled)return;
@@ -538,7 +542,9 @@ function pick(r,k){
   }
   const centre=(located&&address.location)||state.origin||view?.centre||liveMap?.map.getCenter()||shops.flatMap(s=>s.addresses).find(a=>a.location)?.location||guangzhou;
   const onMove=p=>$('#coords').textContent='中心点 · '+p.lat.toFixed(5)+', '+p.lng.toFixed(5);
-  const enableSave=()=>{moveTo.moved=true;moveTo.door=false;dialog.querySelector('[data-act=picked]').disabled=false;};
+  const enableSave=()=>{
+    if(moveTo.automatic)$('#pinResults').replaceChildren();
+    moveTo.automatic=false;moveTo.moved=true;moveTo.door=false;dialog.querySelector('[data-act=picked]').disabled=false;};
   picker=createMap($('#pickMap'),{centre,myPosition,zoom:located?17:13,pick:true,onMove,onBrowse:enableSave,
     onTap:(p,m)=>{m.panTo(p,{animate:false});enableSave();}});
   onMove(centre);
@@ -558,32 +564,34 @@ async function searchPin(){
     const a=r.addresses[k];
     const city=(a&&cityFor(a))||commonCity()||'';
     const auto=configured()&&a&&!validLocation(a.location)&&q===addressQuery(a.street)&&cityFor(a);
-    let rows;
-    if(auto){
-      const data=await search(q,city);
-      if(!current())return;
-      const hit=buildingMatch(a,data.rows);
-      if(hit&&!moveTo.moved){
-        picker.map.setView(hit.location,17,{animate:false});
-        moveTo.door=true;
-        results.textContent='已选中 '+hit.name+' · 楼栋位置';
-        dialog.querySelector('[data-act=picked]').disabled=false;
-        return;
-      }
-      rows=data.rows.filter(p=>validLocation(p.location)).map(p=>({...p.location,name:p.name,street:p.address}));
-    }else rows=await onlinePlaces(q,city);
+    const data=auto?await search(q,city):null;
+    const rows=data?mapResults(data):await onlinePlaces(q,city);
     if(!current())return;
     moveTo.points=rows.slice(0,4);
+    if(!moveTo.moved&&singleStoreMatch(r.name,a,rows)){
+      pinResult(0,true);
+      return;
+    }
+    const hit=data&&!moveTo.moved&&buildingMatch(a,data.rows);
+    if(hit){
+      picker.map.setView(hit.location,17,{animate:false});
+      moveTo.door=true;
+      results.textContent='已选中 '+hit.name+' · 楼栋位置';
+      dialog.querySelector('[data-act=picked]').disabled=false;
+      return;
+    }
     results.innerHTML=moveTo.points.map((p,i)=>button(esc([p.name,p.street].filter(Boolean).join(' · ')),'pinResult:'+i,'choice light')).join('')||'没搜到，可改搜商场名或直接在地图上标记。';
   }catch{
     if(current())results.textContent='在线搜索暂不可用，可直接在地图上标记。';
   }finally{if(current())btn.disabled=false;}
 }
-function pinResult(i){
+function pinResult(i,automatic=false){
+  moveTo.automatic=automatic;
+  moveTo.moved=true;
   moveTo.door=false;
   const point=moveTo.points[i];
   picker.map.setView(point,17,{animate:false});
-  $('#pinResults').textContent='请核对位置 · '+point.name;
+  $('#pinResults').textContent=(automatic?'已自动选中 · ':'请核对位置 · ')+point.name;
   dialog.querySelector('[data-act=picked]').disabled=false;
 }
 async function picked(){
@@ -1078,7 +1086,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC21 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC22 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>

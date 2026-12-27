@@ -1,5 +1,5 @@
 import {icon,dishArt} from './art.mjs?v=journal1';
-import {rankedPlaces,cityFor,locationQuery,storeQuery,addressFallback} from '../../js/services/locate.mjs';
+import {rankedPlaces,cityFor,locationQuery,singleStoreMatch,storeQuery,addressFallback} from '../../js/services/locate.mjs';
 import {validLocation} from '../../js/services/find.mjs';
 import {dpURL,norm,splitName,parseShare,categoryFor,inferCity} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
@@ -175,6 +175,7 @@ export function collect(ctx,target,editing,raw=''){
     showSelection();
     mapSheet.showModal();
     mapControl=ctx.mountPoint($('#inlineMap'),draftPin,p=>{
+      if(draftPin?.automatic)results.replaceChildren();
       draftPin={lat:p.lat,lng:p.lng,name:'地图选点'};showSelection();
     });
     if(query.value.trim()&&val('searchCity'))searchLocation(true);
@@ -238,6 +239,12 @@ export function collect(ctx,target,editing,raw=''){
       const rows=await ctx.onlinePlaces(q,city);
       if(!active())return;
       places=rows.slice(0,8);
+      const match=!draftPin&&singleStoreMatch(val('name'),{...entry(),city:val('city')||city},rows);
+      if(match){
+        selectPoint({...match,automatic:true});
+        results.textContent='店名和地址匹配，已自动选中';
+        return;
+      }
       results.innerHTML=places.map((p,i)=>button('<span>'+esc(p.name)+'<small>'+esc(p.street||city)+'</small></span>','chooseLocation:'+i,'choice light full')).join('')||
         '没搜到位置，可换一个关键词。';
     }catch{
