@@ -30,7 +30,8 @@ export function collect(ctx,target,editing,raw=''){
       ${button('搜索','searchLocation','light pill')}</div>
     <div id="inlineMap" class="map cross"></div>
     <div id="pointState" role="status"></div>
-    <div id="locationResults" aria-live="polite"></div><div id="matchRows"></div>`,
+    <div id="locationResults" aria-live="polite"></div><div id="matchRows"></div>
+    <details id="lookupDetails" hidden><summary>查看自动匹配详情</summary><div></div></details>`,
     button('暂不设置','skipPin','sub')+button('确认位置','confirmPin','solid'));
   const branches=sub('collectBranches','添加其他分店',`
     <p class="sub">勾选可一起收藏。点「这是本店」只采用地图位置，保留原店名和地址。</p>
@@ -169,6 +170,11 @@ export function collect(ctx,target,editing,raw=''){
     $('#matchRows').innerHTML=(hint?.options||[]).slice(0,6).map((a,i)=>
       button('<span>'+esc(a.name)+'<small>'+esc(a.street)+'</small></span>','suggest:'+i,'choice light full')).join('');
   }
+  function showLookupDetails(){
+    const box=$('#lookupDetails');
+    box.hidden=!!(point||current>=0||draftPin||!hint?.details?.length);
+    box.querySelector('div').innerHTML=(hint?.details||[]).map(line=>'<p class="sub">'+esc(line)+'</p>').join('');
+  }
   function openPosition(){
     clearResults();
     const address=entry(),city=cityFor(address);
@@ -179,6 +185,8 @@ export function collect(ctx,target,editing,raw=''){
     draftPin=validLocation(at)?{...at,name:pinLabel||poi?.name||'已标记位置',original:true}:null;
     $('[data-act="skipPin"]').textContent=validLocation(editing?.location)?'保留原位置':'暂不设置';
     showSelection();
+    $('#lookupDetails').open=false;
+    showLookupDetails();
     mapSheet.showModal();
     mapControl=ctx.mountPoint($('#inlineMap'),draftPin,p=>{
       if(draftPin?.automatic)results.replaceChildren();
@@ -403,7 +411,7 @@ export function collect(ctx,target,editing,raw=''){
       }
       if(!next){
         const ranked=result.options;
-        hint={options:ranked};
+        hint={options:ranked,details:result.details};
         const hit=ranked.find(b=>b.strong);
         if(hit&&!point&&!validLocation(editing?.location)){
           if(hit.door){door=hit;point=hit.location;}
@@ -414,11 +422,11 @@ export function collect(ctx,target,editing,raw=''){
         lookupNote=ranked.length?'核对位置':'未匹配到门店 · 确认位置';
       }
       list();
-      if(mapSheet.open&&!next)suggestions();
+      if(mapSheet.open&&!next){suggestions();showLookupDetails();}
       if(result.warning&&!point&&current<0)message(result.warning.message);
     }catch(error){
       if(!live()||run!==generation)return;
-      if(!next)hint={options:[],error:error.message};
+      if(!next)hint={options:[],error:error.message,details:[error.message]};
       if(options.length)list();else $('#candidates').replaceChildren();
       notice('未匹配到位置 · 手动选择');message(error.message);
     }finally{if(run===generation){busy=false;queried=true;}}

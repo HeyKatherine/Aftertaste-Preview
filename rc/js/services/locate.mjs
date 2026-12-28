@@ -17,10 +17,13 @@ function local(s,city){
 function streetKey(street,city,district){
   let key=local(street,city);
   if(district&&/[区县]$/.test(district)&&key.startsWith(district))key=key.slice(district.length);
-  return key.replace(/首层|首楼/g,'1层').replace(/(\d+)(楼|f)(?![a-z])/g,'$1层')
+  return key.replace(/首层|首楼/g,'1层')
+    .replace(/([一二三四五六七八九十]+)(?:楼|层)/g,(m,n)=>n.length===1?('一二三四五六七八九十'.indexOf(n)+1)+'层':m)
+    .replace(/(\d+)(楼|f)(?![a-z])/g,'$1层')
     .replace(/(\d)(商铺|铺位|铺|室)$/,'$1').replace(/[,，·]/g,'');
 
 }
+const branchLabel=(s,city)=>local(s,city).replace(/(.{2,})分店$/,'$1店');
 const branch=a=>splitName(a.name||'')[1]||a.name||'';
 const roadPrefix=/^(.+?(?:路|街|大道|巷|道)\d+(?:-\d+)?号)/;
 const unit=s=>s.match(/(?:^|[^\da-z-])([a-z]*\d+(?:-\d+)*[a-z]?)$/)?.[1];
@@ -67,7 +70,7 @@ export function crossedBranch(brand,a,b){
 export function rankedPlaces(brand,a,rows,siblings=[]){
   const city=cityFor(a);
   if(!city||validLocation(a.location))return [];
-  const name=local(branch(a),city);
+  const name=branchLabel(branch(a),city);
   const seen=new Set(),options=[];
   for(const p of rows){
     if(!validLocation(p.location)||p.city&&short(p.city)!==city)continue;
@@ -78,7 +81,7 @@ export function rankedPlaces(brand,a,rows,siblings=[]){
     const key=b.amapId||JSON.stringify([b.location.lat,b.location.lng,b.name]);
     if(seen.has(key)||siblings.some(s=>s!==a&&s.amapId&&s.amapId===b.amapId))continue;
     seen.add(key);
-    const other=local(splitName(p.name)[1],city);
+    const other=branchLabel(splitName(p.name)[1],city);
     const named=name&&name!==norm(brand)&&other;
     const street=streetKey(a.street,city,b.district);
     const sameName=named&&name===other;
@@ -112,24 +115,30 @@ export function locationQuery(brand='',address={}){
   return [name,branchName].filter(Boolean).join(' ');
 }
 
-export function mapResults({rows,total}){
-  const unique=total===1&&rows.length===1;
+export function mapResults({rows,total,more}){
+  const complete=!more&&total===rows.length&&rows.every(p=>validLocation(p.location));
+  const unique=complete&&rows.length===1;
   return rows.filter(p=>validLocation(p.location)).map(p=>({...p.location,name:p.name,
-    street:p.address,address:p.address,city:p.city,district:p.district,unique}));
+    street:p.address,address:p.address,city:p.city,district:p.district,amapId:p.id,unique,complete}));
 }
 
-// A map preview needs a full address match, not just the shortened search term.
+// A mall may return many unrelated tenants. Require a complete result set and
+// exactly one matching store, without deduplicating similar names or coordinates.
 export function singleStoreMatch(brand,address,rows){
-  if(!brand||!address||validLocation(address.location)||rows.length!==1)return;
-  const p=rows[0],city=cityFor(address);
-  if(!p.unique||!validLocation(p)||!city||short(p.city)!==city||!p.name)return;
-  const [base,store]=splitName(p.name);
+  if(!brand||!address||validLocation(address.location)||!rows.length)return;
+  const city=cityFor(address);
+  if(!city||!rows.every(p=>p.complete||rows.length===1&&p.unique))return;
   const expected=branch(address);
-  if(norm(p.name)!==norm(brand)&&norm(base)!==norm(brand))return;
-  if(store&&expected&&norm(expected)!==norm(brand)&&norm(store)!==norm(expected))return;
-  const street=streetKey(address.street,city,p.district);
-  const other=streetKey(p.address,city,p.district);
-  if(street.length>=4&&street===other)return p;
+  const matches=rows.filter(p=>{
+    if(!validLocation(p)||short(p.city)!==city||!p.name)return false;
+    const [base,store]=splitName(p.name);
+    if(norm(p.name)!==norm(brand)&&norm(base)!==norm(brand))return false;
+    if(store&&expected&&norm(expected)!==norm(brand)&&branchLabel(store,city)!==branchLabel(expected,city))return false;
+    const street=streetKey(address.street,city,p.district);
+    const other=streetKey(p.address,city,p.district);
+    return street.length>=4&&street===other;
+  });
+  if(matches.length===1)return matches[0];
 }
 
 export function buildingMatch(a,rows){
@@ -175,7 +184,7 @@ const near=40, isolation=100, tooFar=200;
 
 function conflicts(brand,a,b){
   const city=cityFor(a);
-  const name=local(branch(a),city),other=local(b.name,city);
+  const name=branchLabel(branch(a),city),other=branchLabel(b.name,city);
   if(name&&name!==norm(brand)&&other!==norm(brand)&&name!==other)return true;
   const left=streetKey(a.street,city,b.district),right=streetKey(b.street,city,b.district);
   const road=s=>s.match(roadPrefix)?.[1];
@@ -218,13 +227,14 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
   const data=address.value||{rows:[]};
   const options=rankedPlaces(brand,a,rows,siblings);
   const exact=singleStoreMatch(brand,a,mapResults(data));
-  if(exact){
-    const p=data.rows[0];
-    if(!p.id||!siblings.some(s=>s!==a&&s.amapId===p.id)){
-      const same=options.find(b=>p.id?b.amapId===p.id:distanceFrom(b.location,p.location)<1);
-      if(!same&&!options.some(b=>b.strong)){
-        options.unshift({name:p.name,street:p.address,location:p.location,amapId:p.id,strong:true,score:2,fromAddress:true});
-      }
+  if(exact&&!siblings.some(s=>s!==a&&s.amapId&&s.amapId===exact.amapId)){
+    const location={lat:exact.lat,lng:exact.lng};
+    const same=options.find(b=>exact.amapId?b.amapId===exact.amapId:distanceFrom(b.location,location)<1);
+    if(!same){
+      const competing=options.filter(b=>b.score>=2&&!b.uncertain);
+      for(const b of options)b.strong=false;
+      options.unshift({name:exact.name,street:exact.address,location,amapId:exact.amapId,
+        strong:!competing.length,score:2,fromAddress:true});
     }
   }
   if(chain.status==='rejected'&&!options.length)throw chain.reason;
@@ -234,7 +244,8 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
   const alias=brand.match(/^([a-z][a-z0-9&'-]{3,})\s+(?=.*[烘焙蛋糕茶饮餐咖啡])/i)?.[1];
   const building=buildingMatch(a,data.rows);
   const needDoor=address.value&&!building&&(options.length||complete&&!hasBrand||alias&&street);
-  const reference=building||(needDoor?await matchDoor(a,resolve).catch(()=>undefined):undefined);
+  let doorFailed=false;
+  const reference=building||(needDoor?await matchDoor(a,resolve).catch(()=>{doorFailed=true;}):undefined);
   const otherNearby=reference&&data.rows.some(p=>validLocation(p.location)&&
     norm(splitName(p.name||'')[0])===norm(brand)&&distanceFrom(p.location,reference.location)<=isolation&&
     !options.some(b=>p.id?b.amapId===p.id:distanceFrom(b.location,p.location)<1));
@@ -250,7 +261,19 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
   if(reference&&!options.length&&!hasBrand&&complete){
     options.push(reference);
   }
-  return {rows,options,more:chain.value?.more,warning:chain.reason||shop.reason||address.reason};
+  // Keep diagnostics in the open form only. Never include credentials or the share URL.
+  const details=[];
+  for(const [label,q,result] of [['品牌',brand,chain],['门店',full,shop],['地址',street,address]]){
+    if(!q||label==='门店'&&full===brand)continue;
+    details.push(label+'「'+q+'」 · '+(result.value?result.value.rows.length+' 项'+(result.value.more?'（还有更多）':''):'查询失败'));
+  }
+  if(doorFailed)details.push('门牌查询失败');
+  else if(reference)details.push('已找到'+(building?'楼栋':'门牌')+'位置');
+  if(!options.length)details.push('没有可确认的同城门店');
+  for(const b of options.slice(0,3)){
+    details.push([b.name,b.street,Number.isFinite(b.metres)?'距地址约 '+Math.round(b.metres)+' 米':''].filter(Boolean).join(' · '));
+  }
+  return {rows,options,details,more:chain.value?.more,warning:chain.reason||shop.reason||address.reason};
 }
 
 export async function lookupLocation(...args){
