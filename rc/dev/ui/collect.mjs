@@ -33,7 +33,7 @@ export function collect(ctx,target,editing,raw=''){
     <div id="locationResults" aria-live="polite"></div><div id="matchRows"></div>`,
     button('暂不设置','skipPin','sub')+button('确认位置','confirmPin','solid'));
   const branches=sub('collectBranches','添加其他分店',`
-    <p class="sub">勾选想一起收藏的门店，评价和笔记与本店共享。</p>
+    <p class="sub">勾选可一起收藏。点「这是本店」只采用地图位置，保留原店名和地址。</p>
     <div id="candidates"></div><div id="branchProblem" role="alert"></div>`,
     button('完成','confirmBranches','solid'));
   sheet(title,`
@@ -93,6 +93,7 @@ export function collect(ctx,target,editing,raw=''){
     door=null;addressMatch=null;point=null;pinLabel='';skipped=false;
   }
 
+  let pendingStore=-1;
   let generation=0,timer,options=[],chosen=new Set(),current=-1,more=false,page=0,busy=false;
   let link=editing?.url||'',selected=target?.id,locked=false;
   $('#storeURL').value=link;
@@ -135,7 +136,8 @@ export function collect(ctx,target,editing,raw=''){
     btn.textContent=editing?'保存修改':duplicate&&!chosen.size?'查看并补充资料':existing?'添加为分店':'加入想去';
     if(chosen.size)btn.textContent+=' · 另选 '+chosen.size+' 家';
     $('#collectCategory').hidden=!!existing;
-    $('[data-act="confirmBranches"]').textContent='确认 · 另选 '+chosen.size+' 家';
+    const action=pendingStore<0?'确认':point||current>=0?'替换本店位置':'确认本店位置';
+    $('[data-act="confirmBranches"]').textContent=action+(chosen.size?' · 另选 '+chosen.size+' 家':'');
     preview();
     $('#rememberLine').hidden=!!existing||!val('subcategory')||!val('category')||categoryFor(val('subcategory'),model.rules)===val('category');
   }
@@ -222,7 +224,12 @@ export function collect(ctx,target,editing,raw=''){
     }
     $('#editProblem').textContent='';
     if(part===mapSheet){clearResults();mapControl?.destroy();mapControl=null;}
-    if(part.id==='collectBranches'&&branchSnapshot){chosen=branchSnapshot;branchSnapshot=null;list();}
+    if(part.id==='collectBranches'){
+      pendingStore=-1;
+      if(branchSnapshot)chosen=branchSnapshot;
+      branchSnapshot=null;
+      list();
+    }
     part.close();update();
   }
   for(const part of host.querySelectorAll('dialog')){
@@ -338,14 +345,26 @@ export function collect(ctx,target,editing,raw=''){
       button('<span>'+esc(p.name)+'<small>'+esc(p.street)+'</small></span>','chooseLocation:'+i,'choice light full')).join('');
   }
   function eligible(a,i){
-    return i!==current&&!crossedBranch(val('name'),entry(),a)&&(!addressMatch?.amapId||a.amapId!==addressMatch.amapId)&&!knownBranch(targetRow()?.addresses||[],a,val('name'))&&!sameAddress(a,entry());
+    return i!==current&&a!==addressMatch&&!crossedBranch(val('name'),entry(),a)&&(!addressMatch?.amapId||a.amapId!==addressMatch.amapId)&&!knownBranch(targetRow()?.addresses||[],a,val('name'))&&!sameAddress(a,entry());
+  }
+  function savedPin(){
+    const address=entry();
+    return targetRow()?.addresses.some(a=>sameAddress(a,address)&&validLocation(a.location));
   }
   function list(){
-    const rows=options.map((a,i)=>!eligible(a,i)?'':`
-      <label class="row poi">
-        <input type="checkbox" data-select="${i}" ${chosen.has(i)?'checked':''}>
-        <span class="grow">${esc(a.name)}<small>${esc([a.city,a.district,a.street].filter(Boolean).join(' · '))}</small>
-        ${a.uncertain?'<small>请核对名称或坐标</small>':''}</span></label>`);
+    const lockedPin=savedPin();
+    const rows=options.map((a,i)=>{
+      if(!eligible(a,i))return '';
+      const here=pendingStore===i;
+      const action=validLocation(a.location)&&!lockedPin?
+        button(here?'取消本店':'这是本店','useAsStore:'+i,here?'on pill':'light pill','aria-pressed="'+here+'"'):'';
+      return `<div class="row poi">
+        <label class="row">
+          <input type="checkbox" data-select="${i}" ${here?'disabled':chosen.has(i)?'checked':''}>
+          <span class="grow">${esc(a.name)}<small>${esc([a.city,a.district,a.street].filter(Boolean).join(' · '))}</small>
+          ${here?'<small class="accent">用作本店位置</small>':a.uncertain?'<small>请核对名称或坐标</small>':''}</span>
+        </label>${action}</div>`;
+    });
     $('#candidates').innerHTML='<div class="row between">'+button('全选明确匹配','all','accent')+button('清空','none','sub')+'</div>'+
       rows.join('')+(more?button('加载更多','more','light full'):'')+
       (!rows.some(Boolean)?'<p>没有其他可添加的门店。</p>':'');
@@ -517,7 +536,23 @@ export function collect(ctx,target,editing,raw=''){
       $('.shareBox').hidden=false;panel.focus();panel.select();
     },
     writeManually(){manual=true;$('.shareBox').hidden=true;if(!imported)$('#name').focus();},
-    confirmBranches(){branchSnapshot=null;closePart();},
+    useAsStore(i){
+      const a=options[i];
+      if(!a||!eligible(a,i)||!validLocation(a.location)||savedPin())return;
+      pendingStore=pendingStore===i?-1:i;
+      chosen.delete(i);
+      list();
+    },
+    confirmBranches(){
+      if(pendingStore>=0){
+        const a=options[pendingStore];
+        if(!a||!eligible(a,pendingStore)||!validLocation(a.location)||savedPin())return;
+        current=-1;resetPoint();hint=null;
+        point=a.location;addressMatch=a;pinLabel=a.name;
+        chosen.delete(pendingStore);
+      }
+      branchSnapshot=null;closePart();
+    },
     whole(){
       const data=parseShare(panel.value);
       $('#name').value=data.name+'（'+data.branch+'）';
@@ -545,7 +580,7 @@ export function collect(ctx,target,editing,raw=''){
 
     all(){
       options.forEach((a,i)=>{
-        if(!a.uncertain&&eligible(a,i))chosen.add(i);
+        if(i!==pendingStore&&!a.uncertain&&eligible(a,i))chosen.add(i);
       });
       list();
     },
