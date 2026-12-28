@@ -69,8 +69,53 @@ function coordinates(p){
   const lng=Number(p?.getLng?.()??p?.lng),lat=Number(p?.getLat?.()??p?.lat);
   return lng>0&&lng<=180&&lat>0&&lat<=90?Utils.gcj02ToWgs84(lng,lat):null;
 }
-export async function geocode(address,city){
-  const api=await load();
+// Limit starts, not completions. Load the SDK before taking slots so a slow
+// script download cannot release several seconds of requests at once.
+function requestPool(){
+  const starts=[],queue=[],pending=new Map(),cache=new Map();
+  function drain(){
+    while(queue.length){
+      const now=performance.now();
+      while(starts.length&&now-starts[0]>=1050)starts.shift();
+      if(starts.length===3){
+        setTimeout(drain,Math.ceil(1050-(now-starts[0])));
+        return;
+      }
+      starts.push(now);
+      queue.shift()();
+    }
+  }
+  return async (key,send,fresh=false)=>{
+    let timer;
+    const api=await Promise.race([load(),new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('高德加载超时，请检查网络')),12000);
+    })]).finally(()=>clearTimeout(timer));
+    const hit=cache.get(key);
+    if(!fresh&&hit?.expires>Date.now())return structuredClone(hit.value);
+    cache.delete(key);
+    if(!fresh&&pending.has(key))return structuredClone(await pending.get(key));
+    const task=new Promise((resolve,reject)=>{
+      queue.push(()=>send(api).then(resolve,reject));
+      if(queue.length===1)drain();
+    });
+    if(fresh)return task;
+    pending.set(key,task);
+    try{
+      const value=await task;
+      // Keep raw results only. Every import reruns scoring and sibling checks.
+      if((value.rows||value).length){
+        if(cache.size>=96)cache.delete(cache.keys().next().value);
+        cache.set(key,{value,expires:Date.now()+180000});
+      }
+      return structuredClone(value);
+    }finally{pending.delete(key);}
+  };
+}
+const placesPool=requestPool(),geocodePool=requestPool();
+export function geocode(address,city){
+  return geocodePool(JSON.stringify([city,address]),api=>requestDoor(api,address,city));
+}
+async function requestDoor(api,address,city){
   if(!api.Geocoder)throw Error('高德地址查询未加载');
   let timeout;
   try{
@@ -87,8 +132,7 @@ export async function geocode(address,city){
     });
   }finally{clearTimeout(timeout);}
 }
-async function request(keyword,city,pageIndex){
-  const api=await load();
+function request(api,keyword,city,pageIndex){
   return new Promise((resolve,reject)=>{
     const service=new api.PlaceSearch({pageIndex,pageSize:20,city,citylimit:true});
     service.search(keyword,(status,data)=>{
@@ -103,10 +147,13 @@ async function request(keyword,city,pageIndex){
     });
   });
 }
-export async function search(keyword,city,page=1) {
+export function search(keyword,city,page=1,{fresh=false}={}) {
+  return placesPool(JSON.stringify([city,keyword,page]),api=>timedSearch(api,keyword,city,page),fresh);
+}
+async function timedSearch(api,keyword,city,page){
   let timeout;
   try {
-    return await Promise.race([request(keyword,city,page),new Promise((_,reject)=>{
+    return await Promise.race([request(api,keyword,city,page),new Promise((_,reject)=>{
       timeout=setTimeout(()=>reject(new Error('查询超时，可重试或先存文字地址')),12000);
     })]);
   } finally {clearTimeout(timeout);}

@@ -213,8 +213,7 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
     if(!pending.has(q))pending.set(q,Promise.resolve().then(()=>request(q,city)));
     return pending.get(q);
   }
-  const anchor=query(street).then(data=>buildingMatch(a,data.rows)||matchDoor(a,resolve));
-  const [chain,shop,address,geo]=await Promise.allSettled([query(brand),query(full),query(street),anchor]);
+  const [chain,shop,address]=await Promise.allSettled([query(brand),query(full),query(street)]);
   const rows=[...(shop.value?.rows||[]),...(chain.value?.rows||[])];
   const data=address.value||{rows:[]};
   const options=rankedPlaces(brand,a,rows,siblings);
@@ -229,19 +228,26 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
     }
   }
   if(chain.status==='rejected'&&!options.length)throw chain.reason;
+  const hasBrand=data.rows.some(p=>norm(splitName(p.name||'')[0])===norm(brand));
+  const complete=chain.value&&shop.value&&address.value&&!chain.value.more&&!shop.value.more;
+  // A door can verify an actual store or supply a fallback only for a complete search.
   const alias=brand.match(/^([a-z][a-z0-9&'-]{3,})\s+(?=.*[烘焙蛋糕茶饮餐咖啡])/i)?.[1];
-  if(alias&&street&&!options.some(b=>b.score)){
-    const extra=await query(storeQuery(alias,a)).catch(()=>({rows:[]}));
-    const hit=rankedPlaces(alias,a,rows.concat(extra.rows),siblings).find(b=>b.strong&&b.score>=2);
-    if(hit)options.unshift({...hit,fromAddress:true});
-  }
-  const reference=geo.value;
+  const building=buildingMatch(a,data.rows);
+  const needDoor=address.value&&!building&&(options.length||complete&&!hasBrand||alias&&street);
+  const reference=building||(needDoor?await matchDoor(a,resolve).catch(()=>undefined):undefined);
   const otherNearby=reference&&data.rows.some(p=>validLocation(p.location)&&
     norm(splitName(p.name||'')[0])===norm(brand)&&distanceFrom(p.location,reference.location)<=isolation&&
     !options.some(b=>p.id?b.amapId===p.id:distanceFrom(b.location,p.location)<1));
-  const complete=chain.value&&shop.value&&address.value&&!chain.value.more&&!shop.value.more&&!otherNearby;
-  crossCheck(brand,a,options,reference,siblings,complete);
-  if(reference&&!options.length&&!data.rows.some(p=>norm(splitName(p.name||'')[0])===norm(brand))&&complete){
+  crossCheck(brand,a,options,reference,siblings,complete&&!otherNearby);
+  if(alias&&street&&!options.some(b=>b.score||b.strong)){
+    const extra=await query(storeQuery(alias,a)).catch(()=>({rows:[]}));
+    const hit=rankedPlaces(alias,a,rows.concat(extra.rows),siblings).find(b=>b.strong&&b.score>=2);
+    if(hit){
+      options.unshift({...hit,fromAddress:true});
+      crossCheck(brand,a,options,reference,siblings,false);
+    }
+  }
+  if(reference&&!options.length&&!hasBrand&&complete){
     options.push(reference);
   }
   return {rows,options,more:chain.value?.more,warning:chain.reason||shop.reason||address.reason};
