@@ -1,5 +1,5 @@
 import {icon,dishArt} from './art.mjs?v=journal1';
-import {crossedBranch,rankedPlaces,cityFor,locationQuery,singleStoreMatch,storeQuery,matchByAddress} from '../../js/services/locate.mjs';
+import {crossedBranch,cityFor,locationQuery,singleStoreMatch,searchStores} from '../../js/services/locate.mjs';
 import {validLocation} from '../../js/services/find.mjs';
 import {dpURL,norm,splitName,parseShare,categoryFor,inferCity} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
@@ -157,8 +157,11 @@ export function collect(ctx,target,editing,raw=''){
     $('[data-act=searchLocation]').disabled=false;
     showHints=false;$('#matchRows').replaceChildren();
   }
+  function placeDistance(p){
+    return Number.isFinite(p.metres)?' · 距地址约 '+Math.round(p.metres)+' 米':'';
+  }
   function showSelection(){
-    $('#pointState').textContent=draftPin?.review?'高德 · '+draftPin.name+' · '+draftPin.street+'。地址不同，请核对后确认。':draftPin?.name||'搜索地点，或拖动地图将十字对准门店';
+    $('#pointState').textContent=draftPin?.review?'高德 · '+draftPin.name+' · '+draftPin.street+placeDistance(draftPin)+'。请核对后确认。':draftPin?.name||'搜索地点，或拖动地图将十字对准门店';
     $('[data-act="confirmPin"]').disabled=!draftPin;
   }
   function suggestions(){
@@ -335,14 +338,16 @@ export function collect(ctx,target,editing,raw=''){
   }
   function reviewPlaces(){
     const address=entry(),brand=val('name');
+    const nearby=hint?.options.filter(b=>b.metres<=100&&!b.strong)||[];
+    if(nearby.length&&!hint.options.some(b=>b.strong))return nearby;
     return options.filter(a=>crossedBranch(brand,address,a)&&
       !knownBranch(targetRow()?.addresses||[],a,brand));
   }
   function showReview(review){
-    places=review.map(a=>({...a.location,name:a.name,street:a.street,amapId:a.amapId,review:true}));
+    places=review.map(a=>({...a.location,name:a.name,street:a.street,amapId:a.amapId,review:true,metres:a.metres}));
     if(places.length===1)return selectPoint(places[0]);
     results.innerHTML='以下地点可能是本店，请核对地址。'+places.map((p,i)=>
-      button('<span>'+esc(p.name)+'<small>'+esc(p.street)+'</small></span>','chooseLocation:'+i,'choice light full')).join('');
+      button('<span>'+esc(p.name)+'<small>'+esc(p.street)+placeDistance(p)+'</small></span>','chooseLocation:'+i,'choice light full')).join('');
   }
   function eligible(a,i){
     return i!==current&&a!==addressMatch&&!crossedBranch(val('name'),entry(),a)&&(!addressMatch?.amapId||a.amapId!==addressMatch.amapId)&&!knownBranch(targetRow()?.addresses||[],a,val('name'))&&!sameAddress(a,entry());
@@ -382,18 +387,13 @@ export function collect(ctx,target,editing,raw=''){
     busy=true;message('');
     notice('正在确认位置…');
     $('#candidates').textContent='正在查找 '+f.city+' 的门店…';
-    const full=storeQuery(f.name,entry());
+    const address={...entry(),city:f.city};
     try{
-      const [brand,shop]=await Promise.allSettled([
-        search(f.name,f.city,page+1),
-        !next&&full.trim()!==f.name?search(full,f.city):Promise.resolve({rows:[]}),
-      ]);
+      const result=next?await search(f.name,f.city,page+1):
+        await searchStores(f.name,address,targetRow()?.addresses);
       if(!live()||run!==generation)return;
-      const results=[...(shop.value?.rows||[]),...(brand.value?.rows||[])];
-      if(brand.status==='rejected'&&!results.length) throw brand.reason;
-
-      if(brand.status==='fulfilled')page++;
-      more=!!brand.value?.more;
+      page++;more=!!result.more;
+      const results=result.rows;
       for(const p of results){
         const a=candidate(p,f.name,f.city);
         if(!a)continue;
@@ -401,42 +401,21 @@ export function collect(ctx,target,editing,raw=''){
         if(index<0)options.push(a);
         else if(!validLocation(options[index].location)&&validLocation(a.location))options[index]=a;
       }
-      const address={...entry(),city:f.city},siblings=targetRow()?.addresses;
-      let ranked=rankedPlaces(f.name,address,results,siblings);
-      // A descriptive suffix may only exist on Dianping. Require an exact
-      // short brand and street match, and never import its other branches.
-      const short=f.name.match(/^([a-z][a-z0-9&'-]{3,})\s+(?=.*[烘焙蛋糕茶饮餐咖啡])/i)?.[1];
-      if(!next&&short&&f.street&&!ranked.some(b=>b.score)){
-        const extra=await search(storeQuery(short,address),f.city).catch(()=>({rows:[]}));
-        if(!live()||run!==generation)return;
-        const matches=rankedPlaces(short,address,results.concat(extra.rows),siblings);
-        const exact=matches.find(b=>b.strong&&b.score>=2);
-        if(exact){
-          ranked=matches;
-          options.push(exact);
+      if(!next){
+        const ranked=result.options;
+        hint={options:ranked};
+        const hit=ranked.find(b=>b.strong);
+        if(hit&&!point&&!validLocation(editing?.location)){
+          if(hit.door){door=hit;point=hit.location;}
+          else if(hit.fromAddress){addressMatch=hit;point=hit.location;}
+          else current=options.findIndex(a=>hit.amapId?a.amapId===hit.amapId:a.location===hit.location);
+          if(hit.byDistance)pinLabel='距地址约 '+Math.round(hit.metres)+' 米';
         }
+        lookupNote=ranked.length?'核对位置':'未匹配到门店 · 确认位置';
       }
-      if(!next&&!point&&f.street&&!ranked.some(b=>b.strong)&&!validLocation(editing?.location)){
-        notice('正在按地址匹配门店…');
-        const matched=await matchByAddress(f.name,address,ranked,siblings);
-        if(!live()||run!==generation)return;
-        if(matched){
-          if(matched.door)door=matched;
-          else addressMatch=matched;
-          point=matched.location;
-        }
-      }
-      if(!next)hint={options:ranked};
-      const hit=ranked.find(b=>b.strong);
-      if(!point&&!next&&hit&&!validLocation(editing?.location)){
-        current=options.findIndex(a=>hit.amapId?a.amapId===hit.amapId:a.location===hit.location);
-      }
-      lookupNote=ranked.length?'核对位置':'未匹配到门店 · 确认位置';
       list();
       if(mapSheet.open&&!next)suggestions();
-      if(brand.status==='rejected'){
-        message(brand.reason.message);
-      }else if(shop.status==='rejected')message('本店定位查询失败 · '+shop.reason.message);
+      if(result.warning&&!point&&current<0)message(result.warning.message);
     }catch(error){
       if(!live()||run!==generation)return;
       if(!next)hint={options:[],error:error.message};

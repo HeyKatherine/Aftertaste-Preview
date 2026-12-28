@@ -1,6 +1,6 @@
 import {norm,splitName,inferCity} from './dianping.mjs';
 import {candidate} from './branches.mjs';
-import {validLocation} from './find.mjs';
+import {distanceFrom,validLocation} from './find.mjs';
 import {search,geocode} from './places.mjs';
 
 const short=s=>(s||'').trim().replace(/(特别行政区|市)$/,'');
@@ -39,7 +39,7 @@ function compatibleStreet(left,right,sameName){
   return strip(a).length>=4&&strip(a)===strip(b);
 }
 
-// Search a short distinguishing phrase first. Full receipts often include
+// Search with a short distinguishing phrase. Full receipts often include
 // floor and unit text that isn't indexed by the place search service.
 export function storeQuery(brand,a){
   const city=cityFor(a);
@@ -152,28 +152,6 @@ export function buildingMatch(a,rows){
   if(matches.size===1)return matches.values().next().value;
 }
 
-// Use the same query and exact-match check as the map panel, before
-// considering a building. Reuse the response when the query drops a unit.
-export async function matchByAddress(brand,a,ranked,siblings=[],request=search,resolve=geocode){
-  const city=cityFor(a);
-  if(!city||!a.street?.trim()||validLocation(a.location)||ranked.some(b=>b.strong))return;
-  const q=locationQuery(brand,a);
-  const data=await request(q,city);
-  const match=singleStoreMatch(brand,a,mapResults(data));
-  if(match){
-    const p=data.rows[0];
-    if(p.id&&siblings.some(b=>b!==a&&b.amapId===p.id))return;
-    return {name:p.name,street:p.address,location:p.location,amapId:p.id,strong:true};
-  }
-  // Ambiguous or conflicting store results need review, not a generic pin.
-  if(ranked.some(b=>b.score)||data.rows.some(p=>norm(splitName(p.name||'')[0])===norm(brand)))return;
-  if(q!==a.street.trim()){
-    const building=buildingMatch(a,data.rows);
-    if(building)return building;
-  }
-  if(!ranked.length)return matchDoor(a,resolve);
-}
-
 // A door number identifies the building, not the restaurant or the unit inside.
 export async function matchDoor(a,resolve=geocode){
   const city=cityFor(a);
@@ -191,19 +169,86 @@ export async function matchDoor(a,resolve=geocode){
   if(returned!==door&&returned!==g.district+door)return;
   return {name:'门牌位置',street:door,location:g.location,door:true,strong:true};
 }
-export async function lookupLocation(brand,a,siblings=[],request=search,resolve=geocode){
+// Distances are in metres. Both POI and geocoder results have
+// already been converted to WGS84 by places.mjs.
+const near=40, isolation=100, tooFar=200;
+
+function conflicts(brand,a,b){
   const city=cityFor(a);
-  if(!city||!brand||validLocation(a.location))return [];
-  const query=storeQuery(brand,a);
-  const rows=(await request(query,city)).rows;
-  let options=rankedPlaces(brand,a,rows,siblings);
-  if(query!==brand&&!options.some(b=>b.strong)){
-    const fallback=await request(brand,city);
-    options=rankedPlaces(brand,a,rows.concat(fallback.rows),siblings);
+  const name=local(branch(a),city),other=local(b.name,city);
+  if(name&&name!==norm(brand)&&other!==norm(brand)&&name!==other)return true;
+  const left=streetKey(a.street,city,b.district),right=streetKey(b.street,city,b.district);
+  const road=s=>s.match(roadPrefix)?.[1];
+  const floor=s=>s.match(/(b?\d+)层/)?.[1];
+  return [road,floor,unit].some(part=>part(left)&&part(right)&&part(left)!==part(right));
+}
+
+function crossCheck(brand,a,options,reference,siblings,complete){
+  if(!reference)return;
+  for(const b of options){
+    b.metres=distanceFrom(reference.location,b.location);
+    if(b.metres>tooFar||b.score===1&&b.metres>near)b.strong=false;
   }
-  const hit=await matchByAddress(brand,a,options,siblings,request,resolve);
-  if(hit)options.unshift(hit);
-  return options;
+  const close=options.filter(b=>b.metres<=isolation);
+  if(close.length>1)for(const b of close)if(b.score<2)b.strong=false;
+  const best=close[0];
+  const occupied=siblings.some(s=>s!==a&&validLocation(s.location)&&distanceFrom(reference.location,s.location)<=isolation);
+  if(complete&&close.length===1&&!occupied&&best.metres<=near&&!best.uncertain&&
+    !options.some(b=>b!==best&&b.score)&&!conflicts(brand,a,best)){
+    best.byDistance=!best.strong;
+    best.strong=true;
+  }
+  options.sort((x,y)=>Number(y.strong)-Number(x.strong)||x.metres-y.metres);
+}
+
+// Run independent searches together. A failed address request must not discard
+// usable name results; address-only hits must still pass singleStoreMatch.
+export async function searchStores(brand,a,siblings=[],request=search,resolve=geocode){
+  const city=cityFor(a);
+  if(!city||!brand||validLocation(a.location))return {rows:[],options:[]};
+  const full=storeQuery(brand,a),street=addressQuery(a.street);
+  const pending=new Map();
+  function query(q){
+    if(!q)return Promise.resolve({rows:[]});
+    if(!pending.has(q))pending.set(q,Promise.resolve().then(()=>request(q,city)));
+    return pending.get(q);
+  }
+  const anchor=query(street).then(data=>buildingMatch(a,data.rows)||matchDoor(a,resolve));
+  const [chain,shop,address,geo]=await Promise.allSettled([query(brand),query(full),query(street),anchor]);
+  const rows=[...(shop.value?.rows||[]),...(chain.value?.rows||[])];
+  const data=address.value||{rows:[]};
+  const options=rankedPlaces(brand,a,rows,siblings);
+  const exact=singleStoreMatch(brand,a,mapResults(data));
+  if(exact){
+    const p=data.rows[0];
+    if(!p.id||!siblings.some(s=>s!==a&&s.amapId===p.id)){
+      const same=options.find(b=>p.id?b.amapId===p.id:distanceFrom(b.location,p.location)<1);
+      if(!same&&!options.some(b=>b.strong)){
+        options.unshift({name:p.name,street:p.address,location:p.location,amapId:p.id,strong:true,score:2,fromAddress:true});
+      }
+    }
+  }
+  if(chain.status==='rejected'&&!options.length)throw chain.reason;
+  const alias=brand.match(/^([a-z][a-z0-9&'-]{3,})\s+(?=.*[烘焙蛋糕茶饮餐咖啡])/i)?.[1];
+  if(alias&&street&&!options.some(b=>b.score)){
+    const extra=await query(storeQuery(alias,a)).catch(()=>({rows:[]}));
+    const hit=rankedPlaces(alias,a,rows.concat(extra.rows),siblings).find(b=>b.strong&&b.score>=2);
+    if(hit)options.unshift({...hit,fromAddress:true});
+  }
+  const reference=geo.value;
+  const otherNearby=reference&&data.rows.some(p=>validLocation(p.location)&&
+    norm(splitName(p.name||'')[0])===norm(brand)&&distanceFrom(p.location,reference.location)<=isolation&&
+    !options.some(b=>p.id?b.amapId===p.id:distanceFrom(b.location,p.location)<1));
+  const complete=chain.value&&shop.value&&address.value&&!chain.value.more&&!shop.value.more&&!otherNearby;
+  crossCheck(brand,a,options,reference,siblings,complete);
+  if(reference&&!options.length&&!data.rows.some(p=>norm(splitName(p.name||'')[0])===norm(brand))&&complete){
+    options.push(reference);
+  }
+  return {rows,options,more:chain.value?.more,warning:chain.reason||shop.reason||address.reason};
+}
+
+export async function lookupLocation(...args){
+  return (await searchStores(...args)).options;
 }
 export function setMissingPoint(a,b){
   if(!a||validLocation(a.location)||!validLocation(b?.location))return false;
