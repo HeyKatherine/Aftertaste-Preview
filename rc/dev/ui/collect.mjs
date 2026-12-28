@@ -1,5 +1,5 @@
 import {icon,dishArt} from './art.mjs?v=journal1';
-import {rankedPlaces,cityFor,locationQuery,singleStoreMatch,storeQuery,matchByAddress} from '../../js/services/locate.mjs';
+import {crossedBranch,rankedPlaces,cityFor,locationQuery,singleStoreMatch,storeQuery,matchByAddress} from '../../js/services/locate.mjs';
 import {validLocation} from '../../js/services/find.mjs';
 import {dpURL,norm,splitName,parseShare,categoryFor,inferCity} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
@@ -75,8 +75,9 @@ export function collect(ctx,target,editing,raw=''){
       $('#shopSummary').innerHTML=dishArt(val('category')||'粤菜')+'<div class="grow"><h2>'+esc(f.name||'填写餐厅名称')+'</h2><small>'+esc(f.branch)+'</small><small>'+esc(meta)+'</small></div>'+button('编辑','editCollect','accent');
     }
     const hasPoint=point||poi?.location||validLocation(editing?.location);
+    const review=reviewPlaces();
     const status=door?'已按门牌定位 · 楼栋位置':hasPoint?'已定位'+(pinLabel?' · '+pinLabel:''):
-      skipped?'暂未设置位置':lookupNote||(imported&&!mapReady?'未配置高德，自动定位未开启':imported&&!f.city?'请在编辑中补充城市':'')||(f.street?(mapReady?'确认位置':'添加地图位置'):'添加位置');
+      skipped?'暂未设置位置':review.length?'可能是本店 · 核对地图位置':lookupNote||(imported&&!mapReady?'未配置高德，自动定位未开启':imported&&!f.city?'请在编辑中补充城市':'')||(f.street?(mapReady?'确认位置':'添加地图位置'):'添加位置');
     const line=[f.city,f.district].filter(Boolean).join(' · ');
     $('#lookupState').innerHTML=(f.street?'<b>'+esc(f.street)+'</b>':'')+(line&&ticket?'<small>'+esc(line)+'</small>':'')+
       '<span class="'+(hasPoint?'matched':f.street?'attention':'')+'">'+(hasPoint?icon('check',15)+' ':'')+esc(status)+'</span>';
@@ -155,7 +156,7 @@ export function collect(ctx,target,editing,raw=''){
     showHints=false;$('#matchRows').replaceChildren();
   }
   function showSelection(){
-    $('#pointState').textContent=draftPin?.name||'搜索地点，或拖动地图将十字对准门店';
+    $('#pointState').textContent=draftPin?.review?'高德 · '+draftPin.name+' · '+draftPin.street+'。地址不同，请核对后确认。':draftPin?.name||'搜索地点，或拖动地图将十字对准门店';
     $('[data-act="confirmPin"]').disabled=!draftPin;
   }
   function suggestions(){
@@ -178,6 +179,12 @@ export function collect(ctx,target,editing,raw=''){
       if(draftPin?.automatic)results.replaceChildren();
       draftPin={lat:p.lat,lng:p.lng,name:'地图选点'};showSelection();
     });
+    const review=reviewPlaces();
+    if(!customQuery&&!draftPin&&review.length){
+      const located=review.filter(a=>validLocation(a.location));
+      if(located.length)return showReview(located);
+      query.value=review[0].name;
+    }
     if(query.value.trim()&&val('searchCity'))searchLocation(true);
     else if(query.value.trim())results.textContent='请先填写城市，再搜索门店';
   }
@@ -272,6 +279,7 @@ export function collect(ctx,target,editing,raw=''){
     if(!skip){
       const p=draftPin;
       point={lat:p.lat,lng:p.lng};pinLabel=p.name;
+      if(p.review)addressMatch=p;
       if(!val('city'))$('#city').value=val('searchCity');
       if(manual&&!target&&!val('name')&&p.street!==undefined){
         const [name,branch]=splitName(p.name||'');
@@ -318,8 +326,19 @@ export function collect(ctx,target,editing,raw=''){
       timer=setTimeout(()=>lookup(),450);
     }
   }
+  function reviewPlaces(){
+    const address=entry(),brand=val('name');
+    return options.filter(a=>crossedBranch(brand,address,a)&&
+      !knownBranch(targetRow()?.addresses||[],a,brand));
+  }
+  function showReview(review){
+    places=review.map(a=>({...a.location,name:a.name,street:a.street,amapId:a.amapId,review:true}));
+    if(places.length===1)return selectPoint(places[0]);
+    results.innerHTML='以下地点可能是本店，请核对地址。'+places.map((p,i)=>
+      button('<span>'+esc(p.name)+'<small>'+esc(p.street)+'</small></span>','chooseLocation:'+i,'choice light full')).join('');
+  }
   function eligible(a,i){
-    return i!==current&&(!addressMatch?.amapId||a.amapId!==addressMatch.amapId)&&!knownBranch(targetRow()?.addresses||[],a,val('name'))&&!sameAddress(a,entry());
+    return i!==current&&!crossedBranch(val('name'),entry(),a)&&(!addressMatch?.amapId||a.amapId!==addressMatch.amapId)&&!knownBranch(targetRow()?.addresses||[],a,val('name'))&&!sameAddress(a,entry());
   }
   function list(){
     const rows=options.map((a,i)=>!eligible(a,i)?'':`
@@ -358,7 +377,10 @@ export function collect(ctx,target,editing,raw=''){
       more=!!brand.value?.more;
       for(const p of results){
         const a=candidate(p,f.name,f.city);
-        if(a&&!options.some(b=>sameAddress(a,b)))options.push(a);
+        if(!a)continue;
+        const index=options.findIndex(b=>sameAddress(a,b));
+        if(index<0)options.push(a);
+        else if(!validLocation(options[index].location)&&validLocation(a.location))options[index]=a;
       }
       const address={...entry(),city:f.city},siblings=targetRow()?.addresses;
       let ranked=rankedPlaces(f.name,address,results,siblings);
@@ -454,7 +476,7 @@ export function collect(ctx,target,editing,raw=''){
     }else if(a.name||a.street||link||poi||point){
       index=combine(r.addresses,a);
     }
-    for(const i of chosen)combine(r.addresses,options[i]);
+    for(const i of chosen)if(eligible(options[i],i))combine(r.addresses,options[i]);
     if(old&&index==null&&!chosen.size&&!target){invalidate();return commit(old);}
     if(old&&index==null&&!chosen.size)return message('请选择分店、填写地址或粘贴分店链接。');
     if(!$('#rememberLine').hidden&&$('#remember').checked)model.rules={...model.rules,[f.subcategory]:val('category')};
@@ -467,6 +489,7 @@ export function collect(ctx,target,editing,raw=''){
     if(!live()||editSnapshot||e.target===panel||e.target.matches('[data-select]'))return;
     if(e.target===query)customQuery=!!query.value.trim();
     if(e.target===query||e.target.id==='searchCity'){
+      if(draftPin?.review){draftPin=null;showSelection();}
       clearResults();return;
     }
     message('');

@@ -49,15 +49,32 @@ export function storeQuery(brand,a){
     street.match(roadPrefix)?.[1]||street.match(/^.+?(?:万象城|购物中心|广场|商场|大厦)/)?.[0]||street;
   return hint?brand+' '+hint:brand;
 }
+// Each source can use the other's street or landmark as its branch label.
+// This is evidence for review only: the two door numbers can disagree.
+export function crossedBranch(brand,a,b){
+  if(!a.name||!a.street||!b.name||!b.street)return false;
+  if(a.city&&b.city&&short(a.city)!==short(b.city))return false;
+  const label=name=>norm(name).replace(/(?:分店|门店|店)$/,'');
+  const original=label(branch(a));
+  const parts=b.name.normalize('NFKC').match(/^(.+?)\(([^()]+)\)$/);
+  if(parts&&norm(parts[1])!==norm(brand))return false;
+  const other=label(parts?parts[2]:b.name);
+  return original.length>=3&&other.length>=3&&original!==other&&
+    original!==norm(brand)&&other!==norm(brand)&&
+    norm(a.street).includes(other)&&norm(b.street).includes(original);
+}
+
 export function rankedPlaces(brand,a,rows,siblings=[]){
   const city=cityFor(a);
   if(!city||validLocation(a.location))return [];
   const name=local(branch(a),city);
   const seen=new Set(),options=[];
   for(const p of rows){
-    if(!validLocation(p.location)||short(p.city)!==city)continue;
-    const b=candidate({...p,city},brand,city);
+    if(!validLocation(p.location)||p.city&&short(p.city)!==city)continue;
+    const b=candidate({...p,city:short(p.city)},brand,city);
     if(!b)continue;
+    const review=crossedBranch(brand,a,b);
+    if(!p.city&&!review)continue;
     const key=b.amapId||JSON.stringify([b.location.lat,b.location.lng,b.name]);
     if(seen.has(key)||siblings.some(s=>s!==a&&s.amapId&&s.amapId===b.amapId))continue;
     seen.add(key);
@@ -69,7 +86,8 @@ export function rankedPlaces(brand,a,rows,siblings=[]){
     const sameStreet=(street.length>=4&&street===target)||compatibleStreet(street,target,sameName);
     const conflict=(named&&!sameName)||(street&&b.street&&!sameStreet);
     b.score=(sameStreet?2:0)+(sameName?1:0);
-    b.strong=!!(b.score&&!b.uncertain&&!conflict);
+    if(review&&!b.score)b.score=0.5;
+    b.strong=!!(b.score&&!review&&!b.uncertain&&!conflict);
     options.push(b);
   }
   options.sort((x,y)=>y.score-x.score);
