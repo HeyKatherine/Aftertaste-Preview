@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffe380">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,"><title>回味 · 同步测速</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#24221c;background:linear-gradient(#ffe380 115px,#fff6d2 360px,#f9f8f1 580px) no-repeat #f9f8f1;font:15px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:540px;margin:auto;padding:max(22px,env(safe-area-inset-top)) 18px calc(35px + env(safe-area-inset-bottom))}
+header,.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+header b{font-size:19px;letter-spacing:-.6px}header i{font:italic 22px Georgia}
+small,.tip,footer{color:#665f52;font-size:13px}
+header small{font:600 11px monospace;letter-spacing:1px}
+h1{font-size:33px;margin:21px 0 4px;letter-spacing:-1px}h2{font-size:18px;margin:0}
+p{margin:6px 0 14px}.intro{font-size:14px;max-width:30em}
+section{background:#fffef8;border:1px solid #37280b14;border-radius:23px;margin:16px 0;padding:18px;box-shadow:0 4px 0 #7959000b}
+button{border:0;font:inherit;font-weight:600;color:inherit;border-radius:30px;background:transparent;padding:10px 12px;cursor:pointer;touch-action:manipulation}
+button:disabled{cursor:auto}
+nav{background:#f1efe5;padding:4px;display:flex;border-radius:30px;margin:10px 0}
+nav button{width:50%;display:flex;align-items:center;gap:7px;justify-content:center}
+nav [aria-pressed=true]{background:#ffe380;box-shadow:0 1px 4px #30200012}
+svg{vertical-align:middle}
+#run{width:100%;background:#201f1b;color:white;font-size:17px;padding:14px;margin-top:9px}
+#run.running{background:#eeeae0;color:#433f32}
+#progress{height:6px;background:#f2efe3;border-radius:6px;overflow:hidden;margin:12px 0 6px}
+#bar{width:0;height:100%;background:#267956;transition:width .2s}
+#status{font-size:13px;min-height:21px}
+table{width:100%;text-align:right;border-collapse:collapse;font-size:14px;table-layout:fixed}
+td,th{padding:11px 0;border-bottom:1px dashed #ddd9c9}
+th{font-size:13px;color:#6d685d;font-weight:500}
+td:first-child,th:first-child{text-align:left;width:34%}td:not(:first-child){font-weight:600}
+td small{font-weight:400;font-size:11px;display:block}
+tr:last-child td{border:0}
+.bad{color:#a24227}.good{color:#146248}
+#copy{background:#e1d8ff;color:#473779;padding:7px 14px;font-size:13px}
+#copy:disabled{background:#f4f1ea;color:#837d72}
+details{font-size:13px;overflow-wrap:anywhere;border-top:1px solid #ddd9c9;padding:11px 0 0;margin-top:10px}summary{font-weight:600;cursor:pointer}
+pre{font:13px/1.8 monospace;white-space:pre-wrap}
+#clear{font-size:13px;padding:8px 0;white-space:nowrap}footer{padding:0 5px}
+textarea{width:100%;height:170px;font-size:16px}
+@media(max-width:350px){main{padding-inline:11px}section{padding:13px}td{font-size:12px}}
+</style>
+<main>
+<header><b>回味 <i>Aftertaste</i></b><small>01 / SYNC LAB</small></header>
+<div class="row"><h1>同步测速</h1>
+<svg width="65" height="48" viewBox="0 0 65 48" aria-hidden="true" fill="none" stroke="#25231d" stroke-width="3.5" stroke-linecap="round"><path d="M6 11Q32 -5 58 11M15 18Q32 8 49 18M25 25Q32 21 39 25"/><path d="M10 31h44Q51 43 32 43T10 31Z" fill="#fffcf0"/><path d="M25 46h14"/></svg></div>
+<p class="intro" id="intro">先用 Wi-Fi 测一次，再关闭 Wi-Fi，切换到移动网络，在本页跑一遍。</p>
+<section>
+<div class="row"><h2>选择当前网络</h2><small>手动标记</small></div>
+<nav><button aria-pressed="true"><svg width="18" height="16" viewBox="0 0 18 16" stroke="currentColor" fill="none" stroke-width="2" stroke-linecap="round"><path d="M1 4Q9 -2 17 4M4 8Q9 4 14 8M7 11Q9 10 11 11M9 14h.1"/></svg>Wi-Fi</button><button aria-pressed="false"><svg width="18" height="16" viewBox="0 0 18 16" stroke="currentColor" stroke-width="3"><path d="M2 15v-4M7 15V8M12 15V5M17 15V1"/></svg>移动网络</button></nav>
+<p class="tip" id="sizes">每次模拟下载 64 KB、上传 4 KB 和上传 500 KB 照片，各测 5 次。约用 3 MB 流量。</p>
+<button id="run">开始测试 Wi-Fi →</button>
+<div id="progress"><div id="bar"></div></div>
+<div id="status" role="status">请保持页面在前台，测试中可随时停止。</div>
+</section>
+<section>
+<div class="row"><h2>两种网络对比</h2><button id="copy" disabled>复制结果</button></div>
+<table><thead><tr><th>测试项</th><th>Wi-Fi</th><th>移动网络</th></tr></thead><tbody id="results"></tbody></table>
+<div class="tip" id="help">显示成功请求的中位耗时和最慢耗时，越短越好。单次超过 12 秒记为超时。</div>
+<div id="logs"></div><textarea hidden readonly aria-label="测试报告"></textarea>
+</section>
+<footer><b id="mode">Cloudflare · 网络传输测试</b>
+<p id="scope">使用 Cloudflare 公共测速服务和模拟数据。只测传输，不含 D1 数据库与 R2 照片存储耗时。不会读取相册、收藏或高德配置。</p>
+<div class="row"><span id="memory">结果仅保存在此浏览器。</span><button id="clear">清除测试结果</button></div>
+</footer></main>
+<script>
+'use strict';
+const $=s=>document.querySelector(s),networks=['Wi-Fi','移动网络'],tabs=[...document.querySelectorAll('nav button')];
+const names=['数据下载','数据上传','照片上传'],sizes=[64000,4000,500000],rounds=5;
+const storeKey='aftertaste.sync-lab.transport.v1';
+const runs=[null,null];
+try{const prev=JSON.parse(localStorage.getItem(storeKey));if(Array.isArray(prev)&&prev.length===2)prev.forEach((x,i)=>{if(x&&Array.isArray(x.samples))runs[i]=x})}catch{}
+let network=0,busy=false,stop='',active;
+function persist(){
+  try{if(runs.some(Boolean))localStorage.setItem(storeKey,JSON.stringify(runs));else localStorage.removeItem(storeKey)}
+  catch{$('#memory').textContent='当前浏览器无法保存，离开前请复制结果。'}
+}
+function select(i){
+  network=i;
+  tabs.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===i)));
+  $('#run').textContent='开始测试 '+networks[i]+' →';
+}
+tabs.forEach((b,i)=>b.onclick=()=>select(i));
+const ms=n=>n<1000?Math.round(n)+' ms':(n/1000).toFixed(2)+' 秒';
+function stats(run,k){
+  if(!run)return ['—',''];
+  const all=run.samples.filter(s=>s.k===k),ok=all.filter(s=>!s.error).map(s=>s.time).sort((a,b)=>a-b);
+  const mid=ok.length>>1;
+  return [ok.length?ms((ok[mid]+ok[ok.length-1-mid])/2):'全部失败',ok.length?'最慢 '+ms(ok.at(-1)):'',ok.length+'/'+all.length];
+}
+function success(r){return r?r.samples.filter(s=>!s.error).length+'/'+(rounds*names.length):'—'}
+function report(r,i){
+  if(!r)return '';
+  return [networks[i]+' · '+r.date+' · 成功 '+success(r),...names.map((n,k)=>n+' '+stats(r,k).join(' ')),...r.samples.map((s,j)=>(Math.floor(j/3)+1)+' '+names[s.k]+' '+(s.error||ms(s.time))+' '+(s.colo||''))].join('\n');
+}
+function render(){
+  const body=$('#results'),logs=$('#logs');body.replaceChildren();logs.replaceChildren();
+  [...names,'成功次数'].forEach((n,k)=>{
+    const row=body.insertRow();row.insertCell().textContent=n;
+    runs.forEach(r=>{
+      const cell=row.insertCell();
+      if(k===names.length){
+        cell.textContent=success(r);
+        if(r)cell.className=r.samples.some(s=>s.error)?'bad':'good';
+      }else{
+        const [v,sub,count]=stats(r,k);
+        cell.textContent=v;
+        if(r){
+          const tip=document.createElement('small');tip.textContent=sub;cell.append(tip);
+          if(count!=='5/5')cell.className='bad';
+        }
+      }
+    });
+  });
+  runs.forEach((r,i)=>{
+    if(!r)return;
+    const d=document.createElement('details'),title=document.createElement('summary'),log=document.createElement('pre');
+    title.textContent=networks[i]+' · '+r.date+' · 明细';log.textContent=report(r,i);d.append(title,log);logs.append(d);
+  });
+  $('#copy').disabled=!runs.some(Boolean);$('textarea').hidden=true;
+}
+function payload(n){
+  const bytes=new Uint8Array(n);
+  for(let i=0;i<n;i+=65536)crypto.getRandomValues(bytes.subarray(i,i+65536));
+  return new Blob([bytes],{type:'text/plain'});
+}
+async function probe(k,signal){
+  const size=sizes[k],path=k?'__up':'__down?bytes='+size+'&id='+crypto.randomUUID();
+  const opts=k?{method:'POST',body:payload(size)}:{};
+  const start=performance.now();
+  const res=await fetch('https://speed.cloudflare.com/'+path,{...opts,signal,mode:'cors',credentials:'omit',cache:'no-store',redirect:'error'});
+  if(!res.ok)throw Error('HTTP '+res.status);
+  const data=await res.arrayBuffer();
+  const count=k?Number(res.headers.get('cf-meta-upload-bytes')):data.byteLength;
+  if(count!==size)throw Error('字节校验失败');
+  return {time:performance.now()-start,colo:res.headers.get('cf-meta-colo')||''};
+}
+function cancel(reason){
+  if(!busy)return;
+  stop=reason;active?.abort();
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)cancel('测试因切到后台中止')});
+$('#run').onclick=async()=>{
+  if(busy)return cancel('测试已停止');
+  busy=true;stop='';
+  tabs.forEach(b=>b.disabled=true);$('#clear').disabled=true;
+  $('#run').textContent='停止测试';$('#run').classList.add('running');
+  const samples=[],total=rounds*names.length,status=$('#status');
+  $('#bar').style.width='0';
+  try{
+    for(let i=0;i<total&&!stop;i++){
+      const k=i%names.length;
+      status.textContent=networks[network]+' · 第 '+(1+Math.floor(i/3))+'/5 轮 · '+names[k]+'…';
+      active=new AbortController();
+      const timer=setTimeout(()=>active.abort(),12000);
+      try{samples.push({k,...await probe(k,active.signal)})}
+      catch(e){
+        if(stop)break;
+        samples.push({k,error:active.signal.aborted?'超时 12 秒':e instanceof TypeError?'连接失败':e.message});
+      }finally{clearTimeout(timer);active=null}
+      $('#bar').style.width=(i+1)/total*100+'%';
+    }
+    if(stop){status.textContent=stop+'，已保留上次完整结果。';return}
+    runs[network]={date:new Date().toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false}),samples};
+    persist();render();
+    if(samples.every(s=>s.error)){
+      status.textContent=networks[network]+' 成功 0/15。网络不通或测速服务拦截了请求，无法判断同步速度。';return;
+    }
+    status.textContent=networks[network]+' 成功 '+success(runs[network])+'。'+(runs[1-network]?'可复制结果。':'请切换实际网络，再选择另一项。');
+  }finally{
+    busy=false;tabs.forEach(b=>b.disabled=false);$('#clear').disabled=false;
+    $('#run').classList.remove('running');select(network);
+  }
+};
+$('#copy').onclick=async()=>{
+  const value=[$('#mode').textContent,$('#scope').textContent,$('#sizes').textContent,...runs.map(report)].filter(Boolean).join('\n\n');
+  try{await navigator.clipboard.writeText(value);$('#status').textContent='已复制测试结果和每轮明细。'}
+  catch{const area=$('textarea');area.value=value;area.hidden=false;area.focus();area.select()}
+};
+$('#clear').onclick=()=>{
+  runs.fill(null);persist();render();$('#bar').style.width='0';$('#status').textContent='已清除本页测试结果。';
+};
+render();
+</script></html>
