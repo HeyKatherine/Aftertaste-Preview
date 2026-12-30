@@ -17,7 +17,10 @@ function local(s,city){
 function streetKey(street,city,district){
   let key=local(street,city);
   if(district&&/[区县]$/.test(district)&&key.startsWith(district))key=key.slice(district.length);
-  return key.replace(/首层|首楼/g,'1层')
+  // Normalize only an explicit unit number, never a road name like 七号路.
+  return key.replace(/([路街巷道])([一二三四五六七八九])(?=号(?:商铺|铺)$)/,
+    (_,road,n)=>road+('一二三四五六七八九'.indexOf(n)+1))
+    .replace(/首层|首楼/g,'1层')
     .replace(/([一二三四五六七八九十]+)(?:楼|层)/g,(m,n)=>n.length===1?('一二三四五六七八九十'.indexOf(n)+1)+'层':m)
     .replace(/(\d+)(楼|f)(?![a-z])/g,'$1层')
     .replace(/(\d)(商铺|铺位|铺|室)$/,'$1').replace(/[,，·]/g,'');
@@ -109,10 +112,28 @@ export function addressQuery(street){
 // Only trim the search suggestion. The original address stays on the record.
 export function locationQuery(brand='',address={}){
   const street=addressQuery(address.street);
-  if(street)return street;
   const name=(brand||'').trim(),branchName=(address.name||'').trim();
+  if(name&&!validLocation(address.location)&&(!branchName||norm(branchName)===norm(name)))return name;
+  if(street)return street;
   if(branchName&&norm(branchName).startsWith(norm(name)))return branchName;
   return [name,branchName].filter(Boolean).join(' ');
+}
+
+// A picker opened before import finishes can reuse the same cached brand query.
+// Only fall back to an address if the brand search yields no usable store.
+export async function openingPlaces(brand,address,city,request=search){
+  const street=addressQuery(address.street);
+  let data;
+  try{data=await request(brand,city)}
+  catch(e){if(!street||street===brand)throw e;}
+  const sameCity=p=>validLocation(p.location)&&(!p.city||short(p.city)===city);
+  const exact=p=>sameCity(p)&&norm(p.name)===norm(brand);
+  if(data?.rows.some(p=>sameCity(p)&&norm(splitName(p.name||'')[0])===norm(brand))){
+    return {...data,rows:[...data.rows].sort((a,b)=>Number(exact(b))-Number(exact(a)))};
+  }
+  if(!street||street===brand)return data;
+  const fallback=await request(street,city);
+  return fallback.rows.length||!data?fallback:data;
 }
 
 export function mapResults({rows,total,more}){

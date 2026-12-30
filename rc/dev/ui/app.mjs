@@ -1,4 +1,4 @@
-import {cityFor,setMissingPoint,addressQuery,locationQuery,buildingMatch,mapResults,singleStoreMatch} from '../../js/services/locate.mjs';
+import {cityFor,setMissingPoint,addressQuery,locationQuery,openingPlaces,buildingMatch,mapResults,singleStoreMatch} from '../../js/services/locate.mjs';
 import {batchLocations} from './batch.mjs';
 import {backupPanel,backupHint} from './backup.mjs?v=8';
 import {identify,supplement,shareDefaults} from './supplement.mjs?v=7h';
@@ -545,6 +545,10 @@ function pick(r,k){
     const input=$('#pinQuery');
     input.value=query;
     input.oninput=()=>{
+      if(moveTo.review){
+        moveTo.review=false;moveTo.moved=false;
+        dialog.querySelector('[data-act=picked]').disabled=true;
+      }
       moveTo.run++;
       moveTo.points=[];
       $('#pinResults').replaceChildren();
@@ -557,14 +561,14 @@ function pick(r,k){
   const onMove=p=>$('#coords').textContent='中心点 · '+p.lat.toFixed(5)+', '+p.lng.toFixed(5);
   const enableSave=()=>{
     if(moveTo.automatic)$('#pinResults').replaceChildren();
-    moveTo.automatic=false;moveTo.moved=true;moveTo.door=false;dialog.querySelector('[data-act=picked]').disabled=false;};
+    moveTo.review=false;moveTo.automatic=false;moveTo.moved=true;moveTo.door=false;dialog.querySelector('[data-act=picked]').disabled=false;};
   const initial=r&&!located?shopView(address||{city}):{centre,zoom:located?17:13};
   picker=createMap($('#pickMap'),{...initial,myPosition,pick:true,onMove,onBrowse:enableSave,
     onTap:(p,m)=>{m.panTo(p,{animate:false});enableSave();}});
   onMove(picker.map.getCenter());
-  if(r&&query)searchPin();
+  if(r&&query)searchPin(true);
 }
-async function searchPin(){
+async function searchPin(onOpen=false){
   const input=$('#pinQuery'),results=$('#pinResults'),btn=dialog.querySelector('[data-act=searchPin]');
   const q=input.value.trim(),{r,k}=moveTo;
   if(btn.disabled)return;
@@ -579,7 +583,8 @@ async function searchPin(){
     const city=Utils.shortCityName($('#pinCity')?.value.trim()||(a?cityFor(a):commonCity()));
     if(!city){results.textContent='请先填写门店所在城市';return;}
     const auto=configured()&&a&&!validLocation(a.location)&&q===addressQuery(a.street)&&cityFor(a);
-    const data=auto?await search(q,city):null;
+    const byName=onOpen===true&&configured()&&a&&!validLocation(a.location)&&q===r.name;
+    const data=byName?await openingPlaces(q,a,city):auto?await search(q,city):null;
     const rows=data?mapResults(data):await onlinePlaces(q,city);
     if(!current())return;
     moveTo.points=rows.filter(p=>!p.city||Utils.shortCityName(p.city)===city).slice(0,4);
@@ -589,7 +594,13 @@ async function searchPin(){
       pinResult(0,true);
       return;
     }
-    const hit=data&&!moveTo.moved&&buildingMatch(a,data.rows);
+    const sameName=byName?rows.filter(p=>p.name===r.name&&Utils.shortCityName(p.city)===city):[];
+    if(!moveTo.moved&&sameName.length===1&&moveTo.points.includes(sameName[0])&&!data.more){
+      pinResult(moveTo.points.indexOf(sameName[0]));moveTo.review=true;
+      results.textContent='请核对同名门店 · '+sameName[0].name+' · '+sameName[0].street;
+      return;
+    }
+    const hit=data&&!moveTo.moved&&!sameName.length&&buildingMatch(a,data.rows);
     if(hit){
       picker.map.setView(hit.location,17,{animate:false});
       moveTo.door=true;
@@ -604,7 +615,7 @@ async function searchPin(){
   }finally{if(current())btn.disabled=false;}
 }
 function pinResult(i,automatic=false){
-  moveTo.automatic=automatic;
+  moveTo.review=false;moveTo.automatic=automatic;
   moveTo.moved=true;
   moveTo.door=false;
   const point=moveTo.points[i];
@@ -1109,7 +1120,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC31 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC32 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
