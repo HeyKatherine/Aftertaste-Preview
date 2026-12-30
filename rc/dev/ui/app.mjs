@@ -514,14 +514,28 @@ function gps(direct=false){
   }
   locate(true);
 }
+// Viewport hints only. A city or district centre is never a saved shop pin.
+function shopView(address){
+  const city=address&&cityFor(address);
+  if(city==='佛山'&&/^大良/.test(address.district||''))return {centre:[22.81,113.29],zoom:13};
+  const local=city&&shops.flatMap(r=>r.addresses).find(a=>Utils.shortCityName(a.city)===city&&validLocation(a.location));
+  if(local)return {centre:local.location,zoom:11};
+  const centres={广州:guangzhou,深圳:[22.54,114.06],佛山:[23.02,113.12],东莞:[23.02,113.75],
+    珠海:[22.27,113.57],香港:[22.32,114.17],澳门:[22.19,113.54],上海:[31.23,121.47],
+    北京:[39.91,116.4],杭州:[30.25,120.16],成都:[30.66,104.07]};
+  if(Object.hasOwn(centres,city))return {centre:centres[city],zoom:11};
+  return {centre:[34,106],zoom:4};
+}
 function pick(r,k){
   const address=r?.addresses[k];
   const located=validLocation(address?.location);
   const query=locationQuery(r?.name,address);
+  const city=address?cityFor(address):commonCity();
+  const cityInput=city?'':'<input id="pinCity" placeholder="城市" aria-label="搜索城市" style="max-width:25%">';
   moveTo={r,k,points:[],run:0};
   sheet(r?'标记门店位置':'选择找店中心',`
     <p>${r?esc([r.name,address?.name,address?.street].filter(Boolean).join(' · ')):'拖动地图或点击地点，将十字对准目的地。'}</p>
-    ${r?'<div class="search"><input id="pinQuery" aria-label="搜索门店或地址">'+button('在线搜','searchPin','solid pill')+'</div><div id="pinResults" role="status"></div><small>搜索来源 · '+(configured()?'高德':'Photon')+'。选择结果或拖动地图，确认后只保存位置。</small>':''}
+    ${r?'<div class="search">'+cityInput+'<input id="pinQuery" aria-label="搜索门店或地址">'+button('在线搜','searchPin','solid pill')+'</div><div id="pinResults" role="status"></div><small>搜索来源 · '+(configured()?'高德':'Photon')+'。选择结果或拖动地图，确认后只保存位置。</small>':''}
     <div class="map cross" id="pickMap">${tiles()}</div>
     <p class="sub" id="coords"></p>`,button(r?'保存地图位置':'以这里为中心','picked','solid',r&&!located?'disabled':''));
   if(r){
@@ -533,6 +547,7 @@ function pick(r,k){
       $('#pinResults').replaceChildren();
       dialog.querySelector('[data-act=searchPin]').disabled=false;
     };
+    if($('#pinCity'))$('#pinCity').oninput=input.oninput;
     input.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();searchPin();}};
   }
   const centre=(located&&address.location)||state.origin||view?.centre||liveMap?.map.getCenter()||shops.flatMap(s=>s.addresses).find(a=>a.location)?.location||guangzhou;
@@ -540,9 +555,10 @@ function pick(r,k){
   const enableSave=()=>{
     if(moveTo.automatic)$('#pinResults').replaceChildren();
     moveTo.automatic=false;moveTo.moved=true;moveTo.door=false;dialog.querySelector('[data-act=picked]').disabled=false;};
-  picker=createMap($('#pickMap'),{centre,myPosition,zoom:located?17:13,pick:true,onMove,onBrowse:enableSave,
+  const initial=r&&!located?shopView(address||{city}):{centre,zoom:located?17:13};
+  picker=createMap($('#pickMap'),{...initial,myPosition,pick:true,onMove,onBrowse:enableSave,
     onTap:(p,m)=>{m.panTo(p,{animate:false});enableSave();}});
-  onMove(centre);
+  onMove(picker.map.getCenter());
   if(r&&query)searchPin();
 }
 async function searchPin(){
@@ -557,12 +573,13 @@ async function searchPin(){
   const current=()=>dialog.open&&results.isConnected&&moveTo.run===run&&input.value.trim()===q;
   try{
     const a=r.addresses[k];
-    const city=(a&&cityFor(a))||commonCity()||'';
+    const city=Utils.shortCityName($('#pinCity')?.value.trim()||(a?cityFor(a):commonCity()));
+    if(!city){results.textContent='请先填写门店所在城市';return;}
     const auto=configured()&&a&&!validLocation(a.location)&&q===addressQuery(a.street)&&cityFor(a);
     const data=auto?await search(q,city):null;
     const rows=data?mapResults(data):await onlinePlaces(q,city);
     if(!current())return;
-    moveTo.points=rows.slice(0,4);
+    moveTo.points=rows.filter(p=>!p.city||Utils.shortCityName(p.city)===city).slice(0,4);
     const matched=!moveTo.moved&&singleStoreMatch(r.name,a,rows);
     if(matched){
       moveTo.points=[matched];
@@ -577,6 +594,7 @@ async function searchPin(){
       dialog.querySelector('[data-act=picked]').disabled=false;
       return;
     }
+    if(!moveTo.moved&&!validLocation(a?.location)&&moveTo.points[0])picker.map.setView(moveTo.points[0],15,{animate:false});
     results.innerHTML=moveTo.points.map((p,i)=>button(esc([p.name,p.street].filter(Boolean).join(' · ')),'pinResult:'+i,'choice light')).join('')||'没搜到，可改搜商场名或直接在地图上标记。';
   }catch{
     if(current())results.textContent='在线搜索暂不可用，可直接在地图上标记。';
@@ -598,6 +616,8 @@ async function picked(){
   const next=structuredClone(r);
   if(k==null)next.addresses.push({name:r.name,id:Utils.uuid(),location:{lat,lng}});
   else Object.assign(next.addresses[k],{location:{lat,lng},amapId:null,locationSource:moveTo.door?'door':'manual'});
+  const entered=Utils.shortCityName($('#pinCity')?.value.trim());
+  if(entered)next.addresses[k??next.addresses.length-1].city=entered;
   view=null;
   if(await replaceShop(next))detail(next,k);
 }
@@ -1083,7 +1103,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC28 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC29 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
@@ -1264,14 +1284,14 @@ function manage(r){
 }
 function openCollect(target,editing,raw,manual=false){
   collectActions=collect({sheet,esc,button,shops,model,manual,onlinePlaces,defaultCity:commonCity(),
-    mountPoint(host,location,onSelect){
+    mountPoint(host,location,onSelect,address){
       picker?.destroy();host.innerHTML=tiles();
-      picker=createMap(host,{pick:true,centre:location||state.origin||view?.centre||guangzhou,
-        zoom:location?17:14,onTap:(point,map)=>{map.panTo(point,{animate:false});onSelect(point);},
+      const initial=location?{centre:location,zoom:17}:shopView(address);
+      picker=createMap(host,{pick:true,...initial,onTap:(point,map)=>{map.panTo(point,{animate:false});onSelect(point);},
         onBrowse:()=>onSelect(picker.map.getCenter().wrap())});
       const active=picker;
       return {
-        center:p=>active.map.setView(p,17,{animate:false}),
+        center:(p,zoom=17)=>active.map.setView(p,zoom,{animate:false}),
         destroy(){active.destroy();if(picker===active)picker=null;}
       };
     },

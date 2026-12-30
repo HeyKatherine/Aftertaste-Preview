@@ -36,27 +36,38 @@ export function cityId(url) {
   return '';
 }
 
-// Only use a previously confirmed city when all addresses for the ID agree.
+// Dianping IDs are independent of AMap adcodes. Never substitute the library's
+// most frequent city when a shared link doesn't identify a particular city.
+const cityIds=new Map(Object.entries({1:'上海',2:'北京',3:'杭州',4:'广州',7:'深圳',8:'成都',3508:'佛山'}));
+const areas=[
+  ['广州',/^(芳村|珠江新城|体育西路|白鹅潭|天河区|荔湾区|海珠区|越秀区|番禺区|广州塔)/],
+  ['深圳',/^(福田区|罗湖区|宝安区|龙岗区|盐田区|深圳湾|华强北|南头古城|蛇口)/],
+  ['佛山',/^(顺德区|禅城区|南海区|三水区|高明区|大良(?:商圈|街道)|桂城街道|千灯湖|北滘镇|容桂街道)/],
+  ['珠海',/^(香洲区|斗门区|金湾区|拱北口岸)/],
+  ['东莞',/^(莞城街道|虎门镇|松山湖)/],
+  ['香港',/^(旺角|尖沙咀|铜锣湾|油麻地|九龙塘|九龙城|灣仔|尖沙咀東)/],
+  ['澳门',/^(氹仔|凼仔|路氹|澳门半岛)/],
+];
 export function inferCity(info,shops=[]) {
   const id=cityId(info.url);
-  const address=info.street.replace(/^.{2,8}?省/,'');
-  const explicit=address.match(/^([\u4e00-\u9fff]{2,7}?)市(?!场)/)?.[1]||'';
-  if(explicit)return explicit;
-  if(id==='4')return '广州';
+  const address=(info.street||'').trim().replace(/^.{2,8}?省/,'');
+  const explicit=address.match(/^([一-鿿]{2,7}?)市(?!场|集)/)?.[1];
+  if(explicit)return explicit==='顺德'?'佛山':explicit;
+  if(cityIds.has(id))return cityIds.get(id);
+  for(const value of [address,info.district||'',info.branch||'']){
+    const area=areas.find(([,re])=>re.test(value));
+    if(area)return area[0];
+    const city=cities.find(c=>value.startsWith(c)&&
+      !/^(?:[东西南北]?(?:路|街|大道|巷|道)|中路)/.test(value.slice(c.length)));
+    if(city)return city;
+  }
   if(id){
     const seen=new Set(shops.flatMap(r=>r.addresses)
-      .filter(a=>a.city&&cityId(a.url)===id).map(a=>a.city));
-    if(seen.size===1)return [...seen][0];
+      .filter(a=>a.city&&cityId(a.url)===id).map(a=>a.city.trim().replace(/市$/,'')));
+    // Older imports sometimes stored Guangzhou as a default for an unknown ID.
+    if(seen.size===1&&!seen.has('广州'))return [...seen][0];
   }
-  const nearby=[
-    ['广州',/^(芳村|珠江新城|体育西路|白鹅潭|天河区|荔湾区|海珠区|越秀区|番禺区|广州塔)/],
-    ['深圳',/^(福田区|罗湖区|深圳湾)/],
-    ['佛山',/^(顺德区|禅城区)/],
-  ];
-  const area=nearby.find(([,re])=>[info.district,address,info.branch].some(v=>re.test(v)));
-  if(area)return area[0];
-  return cities.find(c=>[info.branch,address,info.district].some(t=>
-    t.startsWith(c)&&! /^(路|街|大道|南路|北路|东路|西路)/.test(t.slice(c.length))))||'';
+  return '';
 }
 export function splitName(title) {
   const m=title.match(/^(.+?)\s*[(（]([^()（）]+(?:店|馆|站|档口))[)）]$/);

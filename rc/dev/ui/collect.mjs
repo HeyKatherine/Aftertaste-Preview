@@ -78,7 +78,7 @@ export function collect(ctx,target,editing,raw=''){
     const hasPoint=point||poi?.location||validLocation(editing?.location);
     const review=reviewPlaces();
     const status=door?'已按门牌定位 · 楼栋位置':hasPoint?'已定位'+(pinLabel?' · '+pinLabel:''):
-      skipped?'暂未设置位置':review.length?'可能是本店 · 核对地图位置':lookupNote||(imported&&!mapReady?'未配置高德，自动定位未开启':imported&&!f.city?'请在编辑中补充城市':'')||(f.street?(mapReady?'确认位置':'添加地图位置'):'添加位置');
+      skipped?'暂未设置位置':review.length?'可能是本店 · 核对地图位置':lookupNote||(imported&&!mapReady?'未配置高德，自动定位未开启':imported&&!f.city?'未识别城市 · 点击填写':'')||(f.street?(mapReady?'确认位置':'添加地图位置'):'添加位置');
     const line=[f.city,f.district].filter(Boolean).join(' · ');
     $('#lookupState').innerHTML=(f.street?'<b>'+esc(f.street)+'</b>':'')+(line&&ticket?'<small>'+esc(line)+'</small>':'')+
       '<span class="'+(hasPoint?'matched':f.street?'attention':'')+'">'+(hasPoint?icon('check',15)+' ':'')+esc(status)+'</span>';
@@ -179,7 +179,7 @@ export function collect(ctx,target,editing,raw=''){
     clearResults();
     const address=entry(),city=cityFor(address);
     if(!customQuery||!query.value.trim())query.value=locationQuery(val('name'),address);
-    $('#searchCity').value=city||ctx.defaultCity||'';
+    $('#searchCity').value=city||(!link&&manual?ctx.defaultCity:'')||'';
     $('#placeCaption').textContent=(mapReady?'':'地点搜索使用 Photon。')+[val('name'),val('branch'),val('street')].filter(Boolean).join(' · ');
     const poi=options[current],at=point||poi?.location||editing?.location;
     draftPin=validLocation(at)?{...at,name:pinLabel||poi?.name||'已标记位置',original:true}:null;
@@ -191,7 +191,7 @@ export function collect(ctx,target,editing,raw=''){
     mapControl=ctx.mountPoint($('#inlineMap'),draftPin,p=>{
       if(draftPin?.automatic)results.replaceChildren();
       draftPin={lat:p.lat,lng:p.lng,name:'地图选点'};showSelection();
-    });
+    },{...address,city:val('searchCity')});
     const review=reviewPlaces();
     if(!customQuery&&!draftPin&&review.length){
       const located=review.filter(a=>validLocation(a.location));
@@ -250,7 +250,7 @@ export function collect(ctx,target,editing,raw=''){
     };
   }
   async function searchLocation(onOpen=false){
-    const q=query.value.trim(),city=val('searchCity');
+    const q=query.value.trim(),city=Utils.shortCityName(val('searchCity'));
     clearResults();
     if(!q){query.focus();results.textContent='输入店名、简称或地标试试';return;}
     if(!city){$('#searchCity').focus();results.textContent='请先填写城市';return;}
@@ -263,13 +263,14 @@ export function collect(ctx,target,editing,raw=''){
     try{
       const rows=await ctx.onlinePlaces(q,city);
       if(!active())return;
-      places=rows.slice(0,8);
-      const match=!draftPin&&singleStoreMatch(val('name'),{...entry(),city:val('city')||city},rows);
+      places=rows.filter(p=>!p.city||Utils.shortCityName(p.city)===city).slice(0,8);
+      const match=!draftPin&&singleStoreMatch(val('name'),{...entry(),city},rows);
       if(match){
         selectPoint({...match,automatic:true});
         results.textContent='店名和地址匹配，已自动选中';
         return;
       }
+      if(!draftPin&&places[0])mapControl.center(places[0],15);
       results.innerHTML=places.map((p,i)=>button('<span>'+esc(p.name)+'<small>'+esc(p.street||city)+'</small></span>','chooseLocation:'+i,'choice light full')).join('')||
         '没搜到位置，可换一个关键词。';
     }catch{
@@ -292,6 +293,11 @@ export function collect(ctx,target,editing,raw=''){
   function confirmPin(skip=false){
     if(!skip&&!draftPin)return;
     if(!skip&&draftPin.original)return closePart();
+    const city=Utils.shortCityName(val('searchCity'));
+    if(!skip&&city&&city!==Utils.shortCityName(val('city'))){
+      invalidate();
+      $('#city').value=city;
+    }
     generation++;clearTimeout(timer);busy=false;queried=true;lookupTask=null;
     current=-1;resetPoint();hint=null;skipped=skip;lookupNote='';
     if(!skip){
@@ -495,7 +501,8 @@ export function collect(ctx,target,editing,raw=''){
     if(!live()||editSnapshot||e.target===panel||e.target.matches('[data-select]'))return;
     if(e.target===query)customQuery=!!query.value.trim();
     if(e.target===query||e.target.id==='searchCity'){
-      if(draftPin?.review){draftPin=null;showSelection();}
+      if(e.target.id==='searchCity'||draftPin?.review||draftPin?.automatic){draftPin=null;showSelection();}
+      if(e.target.id==='searchCity')$('#lookupDetails').hidden=true;
       clearResults();return;
     }
     message('');

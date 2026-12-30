@@ -241,7 +241,8 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
   const hasBrand=data.rows.some(p=>norm(splitName(p.name||'')[0])===norm(brand));
   const complete=chain.value&&shop.value&&address.value&&!chain.value.more&&!shop.value.more;
   // A door can verify an actual store or supply a fallback only for a complete search.
-  const alias=brand.match(/^([a-z][a-z0-9&'-]{3,})\s+(?=.*[烘焙蛋糕茶饮餐咖啡])/i)?.[1];
+  const alias=brand.match(/^([a-z][a-z0-9&'-]{3,})\s+(?=.*[烘焙蛋糕茶饮餐咖啡])/i)?.[1]
+    ||brand.match(/^([一-鿿]{3,})[·•](?=.+)/)?.[1];
   const building=buildingMatch(a,data.rows);
   const needDoor=address.value&&!building&&(options.length||complete&&!hasBrand||alias&&street);
   let doorFailed=false;
@@ -252,7 +253,7 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
   crossCheck(brand,a,options,reference,siblings,complete&&!otherNearby);
   if(alias&&street&&!options.some(b=>b.score||b.strong)){
     const extra=await query(storeQuery(alias,a)).catch(()=>({rows:[]}));
-    const hit=rankedPlaces(alias,a,rows.concat(extra.rows),siblings).find(b=>b.strong&&b.score>=2);
+    const hit=rankedPlaces(alias,a,rows.concat(extra.rows,data.rows),siblings).find(b=>b.strong&&b.score>=2);
     if(hit){
       options.unshift({...hit,fromAddress:true});
       crossCheck(brand,a,options,reference,siblings,false);
