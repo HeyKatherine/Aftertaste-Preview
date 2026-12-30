@@ -166,7 +166,9 @@ export function collect(ctx,target,editing,raw=''){
   }
   function showSelection(){
     $('#pointState').textContent=draftPin?.review?'高德 · '+draftPin.name+' · '+draftPin.street+placeDistance(draftPin)+'。请核对后确认。':draftPin?.name||'搜索地点，或拖动地图将十字对准门店';
-    $('[data-act="confirmPin"]').disabled=!draftPin;
+    const confirm=$('[data-act="confirmPin"]');
+    confirm.disabled=!draftPin;
+    confirm.textContent=draftPin?.original?'返回':'确认位置';
   }
   function suggestions(){
     if(!showHints)return;
@@ -208,10 +210,9 @@ export function collect(ctx,target,editing,raw=''){
         if(run!==queryRun||!mapSheet.open||!live())return;
         results.replaceChildren();
         if(draftPin)return;
+        if(point||current>=0)return closePart();
         const ranked=reviewPlaces().filter(b=>validLocation(b.location));
         if(ranked.length)return showReview(ranked);
-        const hit=hint?.options.find(b=>b.strong);
-        if(hit)return selectPoint({...hit.location,name:hit.name,original:true});
         searchLocation(true);
       });
       return;
@@ -288,6 +289,8 @@ export function collect(ctx,target,editing,raw=''){
       places=rows.filter(p=>!p.city||Utils.shortCityName(p.city)===city).slice(0,8);
       const match=!draftPin&&singleStoreMatch(val('name'),{...entry(),city},rows);
       if(match){
+        if(onOpen&&!customQuery&&imported&&mapReady&&!savedPin()&&!skipped&&
+          !targetRow()?.addresses.some(a=>a.amapId&&a.amapId===match.amapId))return applyMatchedPin(match);
         selectPoint({...match,automatic:true});
         results.textContent='店名和地址匹配，已自动选中';
         return;
@@ -310,6 +313,10 @@ export function collect(ctx,target,editing,raw=''){
     }
   }
   query.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();searchLocation()}};
+  function applyMatchedPin(match){
+    draftPin={...match,automatic:true};
+    confirmPin();
+  }
   function selectPoint(place){
     if(!place)return;
     draftPin=place;
@@ -330,7 +337,7 @@ export function collect(ctx,target,editing,raw=''){
     if(!skip){
       const p=draftPin;
       point={lat:p.lat,lng:p.lng};pinLabel=p.name;
-      if(p.review)addressMatch=p;
+      if(p.review||p.automatic)addressMatch=p;
       if(!val('city'))$('#city').value=val('searchCity');
       if(manual&&!target&&!val('name')&&p.street!==undefined){
         const [name,branch]=splitName(p.name||'');
@@ -464,6 +471,7 @@ export function collect(ctx,target,editing,raw=''){
           if(hit.door){door=hit;point=hit.location;}
           else if(hit.fromAddress){addressMatch=hit;point=hit.location;}
           else current=options.findIndex(a=>hit.amapId?a.amapId===hit.amapId:a.location===hit.location);
+          if(!point&&current<0){addressMatch=hit;point=hit.location;}
           if(hit.byDistance)pinLabel='距地址约 '+Math.round(hit.metres)+' 米';
         }
         lookupNote=ranked.length?'核对位置':'未匹配到门店 · 确认位置';

@@ -139,7 +139,7 @@ function request(api,keyword,city,pageIndex){
       if(status==='no_data'&&(!data?.infocode||String(data.infocode)==='10000'))return resolve({rows:[],more:false});
       if(status!=='complete'||!Array.isArray(data?.poiList?.pois))return reject(searchFailure(data));
       const rows=data.poiList.pois.map(p=>{
-        return {id:p.id,name:p.name,address:String(p.address||''),district:p.adname||'',
+        return {scopedCity:city,id:p.id,name:p.name,address:String(p.address||''),district:p.adname||'',
           city:Utils.shortCityName(p.cityname||''),
           location:coordinates(p.location)};
       });

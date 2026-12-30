@@ -295,7 +295,16 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
   const pending=new Map();
   function query(q){
     if(!q)return Promise.resolve({rows:[]});
-    if(!pending.has(q))pending.set(q,Promise.resolve().then(()=>request(q,city)));
+    // Only trust a missing city from a city-limited query with an exact
+    // store name and matching street number. Never replace an explicit city.
+    if(!pending.has(q))pending.set(q,Promise.resolve().then(()=>request(q,city)).then(result=>({
+      ...result,rows:result.rows.map(p=>{
+        if(p.city||short(p.scopedCity)!==city||norm(p.name)!==norm(brand))return p;
+        const street=streetKey(a.street,city,p.district);
+        return (roadPrefix.test(street)&&street===streetKey(p.address,city,p.district))||
+          sameDoorDetail(brand,a,{...p,city,street:p.address})?{...p,city}:p;
+      })
+    })));
     return pending.get(q);
   }
   const [chain,shop,address]=await Promise.allSettled([query(brand),query(full),query(street)]);
