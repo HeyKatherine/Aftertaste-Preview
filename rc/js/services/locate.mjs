@@ -247,6 +247,16 @@ function uniqueStore(brand,a,chain,other,options){
     (norm(b.name)===title||label&&norm(b.name)===label));
 }
 
+// An intersection offset is not a distance to the shared door number.
+function sameIntersectionRoad(a,b){
+  const city=cityFor(a);
+  const street=streetKey(a.street,city,b.district);
+  const road=street.match(/^(.{2,}(?:路|街|大道|巷|道))\d+(?:-\d+)?号$/)?.[1];
+  const crossing=streetKey(b.street,city,b.district)
+    .match(/^([^号]+?)[与和]([^号]+?)交(?:叉|汇)口(?:向?[东西南北]{1,2}(?:约)?\d+米)?$/);
+  return !!road&&!!crossing&&(road===crossing[1]||road===crossing[2]);
+}
+
 function conflicts(brand,a,b,unique){
   const city=cityFor(a);
   const name=branchLabel(branch(a),city),other=branchLabel(b.name,city);
@@ -295,15 +305,11 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
   const pending=new Map();
   function query(q){
     if(!q)return Promise.resolve({rows:[]});
-    // Only trust a missing city from a city-limited query with an exact
-    // store name and matching street number. Never replace an explicit city.
+    // AMap can omit cityname even with citylimit. Keep exact-name results
+    // for the same checks as the picker, without replacing an explicit city.
     if(!pending.has(q))pending.set(q,Promise.resolve().then(()=>request(q,city)).then(result=>({
-      ...result,rows:result.rows.map(p=>{
-        if(p.city||short(p.scopedCity)!==city||norm(p.name)!==norm(brand))return p;
-        const street=streetKey(a.street,city,p.district);
-        return (roadPrefix.test(street)&&street===streetKey(p.address,city,p.district))||
-          sameDoorDetail(brand,a,{...p,city,street:p.address})?{...p,city}:p;
-      })
+      ...result,rows:result.rows.map(p=>!p.city&&short(p.scopedCity)===city&&norm(p.name)===norm(brand)
+        ?{...p,city}:p)
     })));
     return pending.get(q);
   }
@@ -359,6 +365,15 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
     norm(splitName(p.name||'')[0])===norm(brand)&&distanceFrom(p.location,reference.location)<=isolation&&
     !options.some(b=>p.id?b.amapId===p.id:distanceFrom(b.location,p.location)<1));
   crossCheck(brand,a,options,reference,siblings,complete&&!otherNearby,unique);
+  // Both targeted searches must independently return the same unique
+  // store. A paginated address search alone cannot establish that.
+  const intersection=unique&&!unique.strong&&complete&&!reference&&!doorFailed&&
+    !branch(a)&&unique.amapId&&sameIntersectionRoad(a,unique)&&
+    shop.value.rows.some(p=>p.id===unique.amapId&&norm(p.name)===norm(brand)&&short(p.city)===city&&
+      sameIntersectionRoad(a,{...p,street:p.address}))&&
+    !options.some(b=>b!==unique&&b.score)&&
+    !siblings.some(s=>s!==a&&validLocation(s.location)&&distanceFrom(s.location,unique.location)<=isolation);
+  if(intersection){unique.strong=true;unique.byRoad=true;}
   if(alias&&!unique&&street&&!options.some(b=>b.score||b.strong)){
     const extra=await query(storeQuery(alias,a)).catch(()=>({rows:[]}));
     const hit=rankedPlaces(alias,a,rows.concat(extra.rows,data.rows),siblings).find(b=>b.strong&&b.score>=2);
@@ -376,6 +391,7 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
     if(!q||label==='门店'&&full===brand)continue;
     details.push(label+'「'+q+'」 · '+(result.value?result.value.rows.length+' 项'+(result.value.more?'（还有更多）':''):'查询失败'));
   }
+  if(intersection)details.push('同城唯一同名，店名和组合搜索均指向同一路口的门店');
   if(doorMatch)details.push('同城唯一同名，路名和门牌一致');
   if(refinement)details.push('楼栋补查「'+refinement+'」');
   if(doorFailed)details.push('门牌查询失败');

@@ -472,6 +472,7 @@ export function collect(ctx,target,editing,raw=''){
           else if(hit.fromAddress){addressMatch=hit;point=hit.location;}
           else current=options.findIndex(a=>hit.amapId?a.amapId===hit.amapId:a.location===hit.location);
           if(!point&&current<0){addressMatch=hit;point=hit.location;}
+          if(hit.byRoad)pinLabel='同名同路 · 可调整';
           if(hit.byDistance)pinLabel='距地址约 '+Math.round(hit.metres)+' 米';
         }
         lookupNote=ranked.length?'核对位置':'未匹配到门店 · 确认位置';
