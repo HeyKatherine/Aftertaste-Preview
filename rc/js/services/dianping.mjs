@@ -1,3 +1,4 @@
+import {cityName} from './find.mjs';
 import {cityIndex} from './dianping-cities.mjs';
 
 const cities = '广州 深圳 上海 北京 佛山 东莞 珠海 中山 惠州 清远 肇庆 江门 汕头 杭州 南京 重庆 天津 成都 武汉 苏州 西安 长沙 厦门 福州 香港 澳门'.split(' ');
@@ -43,7 +44,7 @@ export function cityId(url) {
 // Keep explicit corrections local to this installation, separate from restaurant backups.
 const cityPrefix='aftertaste.city.v1:'+new URL('.',import.meta.url).pathname;
 function cleanCity(value){
-  const name=(value||'').trim().replace(/特别行政区$|市$/,'');
+  const name=cityName(value);
   return /^[一-鿿]{2,20}$/.test(name)?name:'';
 }
 function savedCity(id){
@@ -64,7 +65,7 @@ export function cityCorrections(){
 export function mergeCityCorrections(entries){
   for(const [id,name] of Object.entries(entries)){
     if(!/^[1-9]\d*$/.test(id)||!cleanCity(name)||savedCity(id))continue;
-    if(cityIndex[id]?.[0]!==name)localStorage.setItem(cityPrefix+id,cleanCity(name));
+    if(cityIndex[id]?.[0]!==cleanCity(name))localStorage.setItem(cityPrefix+id,cleanCity(name));
   }
 }
 export function rememberCity(url,city){
@@ -85,7 +86,7 @@ export function cityViewport(url,city){
 const areas=[
   ['广州',/^(芳村|珠江新城|体育西路|白鹅潭|天河区|荔湾区|海珠区|越秀区|番禺区|广州塔)/],
   ['深圳',/^(福田区|罗湖区|宝安区|龙岗区|盐田区|深圳湾|华强北|南头古城|蛇口)/],
-  ['佛山',/^(顺德区|禅城区|南海区|三水区|高明区|大良(?:商圈|街道)|桂城街道|千灯湖|北滘镇|容桂街道)/],
+  ['佛山',/^(顺德$|顺德区|禅城区|南海区|三水区|高明区|大良(?:商圈|街道)|桂城街道|千灯湖|北滘镇|容桂街道)/],
   ['珠海',/^(香洲区|斗门区|金湾区|拱北口岸)/],
   ['东莞',/^(莞城街道|虎门镇|松山湖)/],
   ['香港',/^(旺角|尖沙咀|铜锣湾|油麻地|九龙塘|九龙城|灣仔|尖沙咀東)/],
@@ -97,7 +98,7 @@ export function inferCity(info,shops=[]) {
   if(mapped)return mapped;
   const address=(info.street||'').trim().replace(/^.{2,8}?省/,'');
   const explicit=address.match(/^([一-鿿]{2,7}?)市(?!场|集)/)?.[1];
-  if(explicit)return explicit==='顺德'?'佛山':explicit;
+  if(explicit)return cityName(explicit);
   for(const value of [address,info.district||'',info.branch||'']){
     const area=areas.find(([,re])=>re.test(value));
     if(area)return area[0];
@@ -107,7 +108,7 @@ export function inferCity(info,shops=[]) {
   }
   if(id){
     const seen=new Set(shops.flatMap(r=>r.addresses)
-      .filter(a=>a.locationSource==='manual'&&a.city&&cityId(a.url)===id).map(a=>a.city.trim().replace(/市$/,'')));
+      .filter(a=>a.locationSource==='manual'&&a.city&&cityId(a.url)===id).map(a=>cityName(a.city)));
     // Older imports sometimes stored Guangzhou as a default for an unknown ID.
     if(seen.size===1&&!seen.has('广州'))return [...seen][0];
   }

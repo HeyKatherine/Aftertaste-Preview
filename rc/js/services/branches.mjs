@@ -1,3 +1,4 @@
+import {cityName} from './find.mjs';
 import {norm,splitName,shopId} from './dianping.mjs';
 
 function sameBranch(a,b) {
@@ -10,7 +11,7 @@ export function sameAddress(a,b) {
   if (a.dianpingId && b.dianpingId) return a.dianpingId===b.dianpingId;
   if (a.url && a.url===b.url) return true;
   if (a.amapId && b.amapId) return a.amapId===b.amapId;
-  if (a.city && b.city && norm(a.city)!==norm(b.city)) return false;
+  if (a.city && b.city && cityName(a.city)!==cityName(b.city)) return false;
   return !!((a.street && norm(a.street)===norm(b.street)) ||
     sameBranch(a,b));
 }
@@ -53,6 +54,6 @@ export function knownBranch(addresses,entry,brand){
     const [base,branch]=splitName(a.name||'');
     if(!branch||!norm(base).startsWith(norm(brand)))return false;
     return sameBranch({...a,name:branch},entry)&&
-      (!a.city||!entry.city||norm(a.city).replace(/市$/,'')===norm(entry.city).replace(/市$/,''));
+      (!a.city||!entry.city||cityName(a.city)===cityName(entry.city));
   });
 }

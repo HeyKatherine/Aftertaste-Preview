@@ -1,3 +1,10 @@
+// Resolve historical city labels at read time, leaving saved addresses intact.
+export function cityName(value){
+  const raw=String(value||'').trim();
+  const name=raw.replace(/特别行政区$|[省市]$/,'');
+  if(/^(?:佛山市?)?顺德区?$/.test(name))return '佛山';
+  return name.length>=2?name:raw;
+}
 export const blankFilters=()=>({cities:[],categories:[],subcategories:[],ratings:[],scenes:[],min:'',max:''});
 const accepts=(set,value)=>!set.length||set.includes(value);
 export function validLocation(point){
@@ -14,6 +21,7 @@ export function distanceFrom(origin,point){
 
 // Category and price belong to the brand. City and distance belong to the same address.
 export function findRows(shops,{origin,radius,find,filters:f,includeUnlocated=false}){
+  const cities=f.cities.map(cityName);
   const rows=[];
   for(const shop of shops){
     if(shop.myRating==='踩雷'||!accepts(f.ratings,shop.myRating)||!accepts(f.categories,shop.cuisine))continue;
@@ -23,7 +31,7 @@ export function findRows(shops,{origin,radius,find,filters:f,includeUnlocated=fa
     const branches=[];
     const allowMissing=includeUnlocated&&(!origin||!radius);
     shop.addresses.forEach((a,index)=>{
-      if((!allowMissing&&!validLocation(a.location))||!accepts(f.cities,a.city)||!accepts(f.subcategories,shop.subcategory))return;
+      if((!allowMissing&&!validLocation(a.location))||!accepts(cities,cityName(a.city))||!accepts(f.subcategories,shop.subcategory))return;
       const price=shop.pricePerPerson;
       if((f.min!==''||f.max!=='')&&(price==null||f.min!==''&&price<Number(f.min)||f.max!==''&&price>Number(f.max)))return;
       const meters=distanceFrom(origin,a.location);

@@ -3,7 +3,7 @@ import {candidate} from './branches.mjs';
 import {distanceFrom,validLocation} from './find.mjs';
 import {search,geocode} from './places.mjs';
 
-const short=s=>(s||'').trim().replace(/(特别行政区|市)$/,'');
+import {cityName as short} from './find.mjs';
 export function cityFor(a){
   return short(a.city)||inferCity({street:a.street||'',branch:a.name||'',district:a.district||'',url:a.url||''});
 }

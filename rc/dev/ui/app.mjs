@@ -6,7 +6,7 @@ import {separateBranchNotes} from '../../js/data/migration.mjs?v=7b';
 import {loadTrial,createTrial,updateTrial,trialPhoto,trialKeys} from '../../js/data/trial.mjs?v=8';
 import {upgrade} from './upgrade.mjs?v=7b';
 import {createMap,guangzhou} from './map.mjs?v=6b';
-import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs?v=7h';
+import {cityName,blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs?v=7h';
 import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
 import {collect,branchSearch} from './collect.mjs?v=7h';
 import {parseShare,categoryFor,dpURL,dianpingAppURL,rememberCity,cityViewport,cityCorrections,mergeCityCorrections} from '../../js/services/dianping.mjs?v=7f';
@@ -358,7 +358,7 @@ function setOrigin(p,name,gps=false,remember=false){
 function position(){
   allPlaces=false;
   const allow=window.isSecureContext&&navigator.geolocation;
-  const city=localStorage.getItem('aftertaste.rc9b.city')??commonCity()??'广州';
+  const city=cityName(localStorage.getItem('aftertaste.rc9b.city')??commonCity()??'广州');
   sheet('在哪儿找店？',`<div class="positionPanel">
     <div class="placeSearch">${icon('search',18)}
       <input type="search" id="keyword" aria-label="地点" placeholder="搜商圈、地标或店名" enterkeyhint="search" autocomplete="off">
@@ -398,7 +398,7 @@ function placeRow(p,action,symbol='pin'){
 function commonCity(){
   const counts=new Map();
   for(const r of shops)for(const a of r.addresses){
-    const city=Utils.shortCityName(a.city);
+    const city=cityName(a.city);
     if(city&&validLocation(a.location))counts.set(city,(counts.get(city)||0)+1);
   }
   return [...counts].sort((a,b)=>b[1]-a[1])[0]?.[0];
@@ -407,13 +407,13 @@ function localPlace(r,a){
   const {title,address}=locationLabel(a);
   const norm=s=>s.normalize('NFKC').toLowerCase().replace(/\s/g,'');
   const name=!a.name?r.name:norm(title).includes(norm(r.name))?title:r.name+' · '+title;
-  return {...a.location,name,street:address,city:Utils.shortCityName(a.city)};
+  return {...a.location,name,street:address,city:cityName(a.city)};
 }
 function localPlaces(q,city){
   const norm=s=>s.normalize('NFKC').toLowerCase().replace(/\s/g,'');
   const term=norm(q);
   return shops.flatMap(r=>r.addresses.filter(a=>validLocation(a.location)&&
-    norm([r.name,a.name,a.street,a.district,a.city].join(' ')).includes(term)).map(a=>localPlace(r,a)))
+    norm([r.name,a.name,a.street,a.district,a.city,cityName(a.city)].join(' ')).includes(term)).map(a=>localPlace(r,a)))
     .sort((a,b)=>city?Number(b.city===city)-Number(a.city===city):0);
 }
 function showPlaces(local,online=[]){
@@ -423,7 +423,7 @@ function showPlaces(local,online=[]){
     section('在线地点',online,0)+section('我的食单',local,online.length);
 }
 function refreshPlaces(){
-  const q=$('#keyword').value.trim(),city=Utils.shortCityName($('#placeCity').value.trim());
+  const q=$('#keyword').value.trim(),city=cityName($('#placeCity').value.trim());
   const local=q||allPlaces?localPlaces(q,city):[];
   $('#placeHome').hidden=!!q||allPlaces;
   const gpsButton=dialog.querySelector('[data-act=gps]');
@@ -521,7 +521,7 @@ function shopView(address){
   if(city==='佛山'&&/^大良/.test(address.district||''))return {centre:[22.81,113.29],zoom:13};
   const viewport=cityViewport(address?.url,city);
   if(viewport&&address?.url)return {centre:viewport,zoom:11};
-  const local=city&&shops.flatMap(r=>r.addresses).find(a=>Utils.shortCityName(a.city)===city&&validLocation(a.location));
+  const local=city&&shops.flatMap(r=>r.addresses).find(a=>cityName(a.city)===city&&validLocation(a.location));
   if(local)return {centre:local.location,zoom:11};
   const centres={广州:guangzhou,深圳:[22.54,114.06],佛山:[23.02,113.12],东莞:[23.02,113.75],
     珠海:[22.27,113.57],香港:[22.32,114.17],澳门:[22.19,113.54],上海:[31.23,121.47],
@@ -580,21 +580,21 @@ async function searchPin(onOpen=false){
   const current=()=>dialog.open&&results.isConnected&&moveTo.run===run&&input.value.trim()===q;
   try{
     const a=r.addresses[k];
-    const city=Utils.shortCityName($('#pinCity')?.value.trim()||(a?cityFor(a):commonCity()));
+    const city=cityName($('#pinCity')?.value.trim()||(a?cityFor(a):commonCity()));
     if(!city){results.textContent='请先填写门店所在城市';return;}
     const auto=configured()&&a&&!validLocation(a.location)&&q===addressQuery(a.street)&&cityFor(a);
     const byName=onOpen===true&&configured()&&a&&!validLocation(a.location)&&q===r.name;
     const data=byName?await openingPlaces(q,a,city):auto?await search(q,city):null;
     const rows=data?mapResults(data):await onlinePlaces(q,city);
     if(!current())return;
-    moveTo.points=rows.filter(p=>!p.city||Utils.shortCityName(p.city)===city).slice(0,4);
+    moveTo.points=rows.filter(p=>!p.city||cityName(p.city)===city).slice(0,4);
     const matched=!moveTo.moved&&singleStoreMatch(r.name,a,rows);
     if(matched){
       moveTo.points=[matched];
       pinResult(0,true);
       return;
     }
-    const sameName=byName?rows.filter(p=>p.name===r.name&&Utils.shortCityName(p.city)===city):[];
+    const sameName=byName?rows.filter(p=>p.name===r.name&&cityName(p.city)===city):[];
     const suggested=sameName.length===1&&locationHints.get(a)?.options.find(b=>b.amapId&&b.amapId===sameName[0].amapId);
     if(suggested?.metres>reviewLimit&&!moveTo.moved){
       results.innerHTML='<small>'+esc(distanceLabel(suggested))+'，请核对后选择。</small>'+moveTo.points.map((p,i)=>button(esc([p.name,p.street].filter(Boolean).join(' · ')),'pinResult:'+i,'choice light')).join('');
@@ -635,7 +635,7 @@ async function picked(){
   const next=structuredClone(r);
   if(k==null)next.addresses.push({name:r.name,id:Utils.uuid(),location:{lat,lng}});
   else Object.assign(next.addresses[k],{location:{lat,lng},amapId:null,locationSource:moveTo.door?'door':'manual'});
-  const entered=Utils.shortCityName($('#pinCity')?.value.trim());
+  const entered=cityName($('#pinCity')?.value.trim());
   if(entered)next.addresses[k??next.addresses.length-1].city=entered;
   view=null;
   if(await replaceShop(next)){
@@ -665,7 +665,7 @@ function filters(keep=false){
     .map(r=>r.subcategory));
   f.subcategories=f.subcategories.filter(v=>subs.includes(v));
   const groups=[['分类',model.categories],['细分类',subs],['我的评价',Constants.RATINGS.slice(0,3)],
-    ['城市',unique(shops.flatMap(r=>r.addresses.map(a=>a.city)))],['用餐场景',unique([...Constants.SCENES,...shops.flatMap(r=>r.scene||[])])]];
+    ['城市',unique(shops.flatMap(r=>r.addresses.map(a=>cityName(a.city))))],['用餐场景',unique([...Constants.SCENES,...shops.flatMap(r=>r.scene||[])])]];
   const y=keep?dialog.querySelector('.content').scrollTop:0;
   sheet('筛选餐厅',`
     ${lib?'<p class="sub">食单'+(state.query.trim()?' · 搜索「'+esc(state.query)+'」':'')+' · 包含未定位餐厅</p>':state.origin?'<h3>距离 · '+esc(reference())+'</h3>'+chips(radii.map(rangeText),rangeText(draftRadius),'filterRange'):'<p class="sub">尚未选择位置，包含所有已定位门店。</p>'}
@@ -1125,7 +1125,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC36 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC37 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>

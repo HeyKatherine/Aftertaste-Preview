@@ -1,6 +1,6 @@
 import {icon,dishArt} from './art.mjs?v=journal1';
 import {distanceLabel,reviewLimit,crossedBranch,cityFor,locationQuery,openingPlaces,mapResults,singleStoreMatch,searchStores} from '../../js/services/locate.mjs';
-import {validLocation} from '../../js/services/find.mjs';
+import {cityName,validLocation} from '../../js/services/find.mjs';
 import {dpURL,norm,splitName,parseShare,categoryFor,inferCity,cityId} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
 import {configured,search} from '../../js/services/places.mjs';
@@ -238,7 +238,8 @@ export function collect(ctx,target,editing,raw=''){
     const changed=link!==url;
     link=url;$('#storeURL').value=url;
     if(changed)confirmedCity=null;
-    if(old.city!==val('city'))confirmedCity=Utils.shortCityName(val('city'));
+    $('#city').value=cityName(val('city'));
+    if(cityName(old.city)!==val('city'))confirmedCity=val('city');
     else if(changed&&cityId(url))setCity();
     if(old.subcategory!==val('subcategory'))setCategory();
     if(changed||old.city!==val('city')||old.street!==val('street')&&(!point||door||addressMatch))invalidate();
@@ -272,7 +273,7 @@ export function collect(ctx,target,editing,raw=''){
     };
   }
   async function searchLocation(onOpen=false){
-    const q=query.value.trim(),city=Utils.shortCityName(val('searchCity'));
+    const q=query.value.trim(),city=cityName(val('searchCity'));
     clearResults();
     if(!q){query.focus();results.textContent='输入店名、简称或地标试试';return;}
     if(!city){$('#searchCity').focus();results.textContent='请先填写城市';return;}
@@ -286,7 +287,7 @@ export function collect(ctx,target,editing,raw=''){
       const rows=onOpen&&!customQuery&&!draftPin&&mapReady&&q===val('name')
         ?mapResults(await openingPlaces(q,entry(),city)):await ctx.onlinePlaces(q,city);
       if(!active())return;
-      places=rows.filter(p=>!p.city||Utils.shortCityName(p.city)===city).slice(0,8);
+      places=rows.filter(p=>!p.city||cityName(p.city)===city).slice(0,8);
       const match=!draftPin&&singleStoreMatch(val('name'),{...entry(),city},rows);
       if(match){
         if(onOpen&&!customQuery&&imported&&mapReady&&!savedPin()&&!skipped&&
@@ -296,7 +297,7 @@ export function collect(ctx,target,editing,raw=''){
         return;
       }
       if(onOpen&&!customQuery&&!draftPin&&mapReady&&q===val('name')){
-        const exact=rows.filter(p=>norm(p.name)===norm(q)&&Utils.shortCityName(p.city)===city);
+        const exact=rows.filter(p=>norm(p.name)===norm(q)&&cityName(p.city)===city);
         if(exact.length===1&&exact[0].complete)return selectPoint({...exact[0],review:true});
       }
       if(!draftPin&&places[0])mapControl.center(places[0],15);
@@ -326,8 +327,8 @@ export function collect(ctx,target,editing,raw=''){
   function confirmPin(skip=false){
     if(!skip&&!draftPin)return;
     if(!skip&&draftPin.original)return closePart();
-    const city=Utils.shortCityName(val('searchCity'));
-    if(!skip&&city&&city!==Utils.shortCityName(val('city'))){
+    const city=cityName(val('searchCity'));
+    if(!skip&&city&&city!==cityName(val('city'))){
       invalidate();
       $('#city').value=city;
       confirmedCity=city;
@@ -442,7 +443,7 @@ export function collect(ctx,target,editing,raw=''){
     if(!live()||busy)return;
     clearTimeout(timer);
     const f=fields();
-    f.city=Utils.shortCityName(f.city);
+    f.city=cityName(f.city);
     if(!f.name||!f.city)return message('搜索前请填写店名和城市。');
     if(!next)invalidate();
     const run=generation;
@@ -518,7 +519,7 @@ export function collect(ctx,target,editing,raw=''){
       if(!editing&&a[key]&&!r[key])r[key]=a[key];
       delete a[key];
     }
-    a.city=Utils.shortCityName(a.city);
+    a.city=cityName(a.city);
     if(editing&&!a.name&&!a.street&&!a.url&&!poi&&!point)return message('请保留地址或分店名称。');
     if(poi){
       a.name ||= poi.name;a.street ||= poi.street;a.district ||= poi.district;
@@ -632,7 +633,7 @@ export function collect(ctx,target,editing,raw=''){
   };
   if(target){
     $('#name').value=target.name;
-    $('#city').value=editing ? editing.city||inferCity({...editing,branch:editing.name||'',street:editing.street||'',district:editing.district||'',url:editing.url},shops) : target.addresses.find(a=>a.city)?.city||'';
+    $('#city').value=cityName(editing ? editing.city||inferCity({...editing,branch:editing.name||'',street:editing.street||'',district:editing.district||'',url:editing.url},shops) : target.addresses.find(a=>a.city)?.city||'');
     $('#category').value=target.cuisine;
     for(const id of ['price','stars','subcategory','category'])$('#'+id).closest('label').hidden=true;
     if(editing){
@@ -655,7 +656,7 @@ export function branchSearch({sheet,button,esc,manage,replaceShop},shop){
       back+button('去设置','preferences','solid'));
     return {};
   }
-  const city=Utils.shortCityName(shop.addresses.find(a=>a.city)?.city||'');
+  const city=cityName(shop.addresses.find(a=>a.city)?.city||'');
   sheet('搜索同品牌门店',`<p>添加到「${esc(shop.name)}」</p>
     <div class="row">${input('brandQuery','品牌关键词')}<div class="city">${input('branchCity','城市')}</div></div>
     ${button('搜索门店','findBranches','light full')}
@@ -689,7 +690,7 @@ export function branchSearch({sheet,button,esc,manage,replaceShop},shop){
   }
   async function find(next=false){
     if(busy)return;
-    const brand=query.value.trim(),local=Utils.shortCityName(cityField.value.trim());
+    const brand=query.value.trim(),local=cityName(cityField.value.trim());
     if(!brand||!local){status.textContent='请填写品牌关键词和城市';return}
     if(!next)reset();
     const ticket=++run;

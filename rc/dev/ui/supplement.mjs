@@ -1,6 +1,6 @@
 import {cityFor,lookupLocation,setMissingPoint} from '../../js/services/locate.mjs';
 import {configured} from '../../js/services/places.mjs';
-import {validLocation} from '../../js/services/find.mjs';
+import {cityName,validLocation} from '../../js/services/find.mjs';
 import {norm,parseShare,splitName,shopId,inferCity} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare} from '../../js/services/branches.mjs';
 
@@ -49,7 +49,7 @@ export function identify(text,shops){
     if(brand)brands.push(shop);
     shop.addresses.forEach((a,k)=>{
       if(sameLink(a,entry))exact.push({shop,k});
-      if(!brand||incompatible(a,entry)||a.city&&entry.city&&!equal(a.city,entry.city))return;
+      if(!brand||incompatible(a,entry)||a.city&&entry.city&&!equal(cityName(a.city),cityName(entry.city)))return;
       const branch=splitName(a.name||'')[1]||a.name;
       if(equal(a.street,entry.street)||equal(branch,entry.name))likely.push({shop,k});
     });
@@ -63,6 +63,7 @@ export function changes(shop,k,entry){
   const list=[];
   for(const [key,title] of Object.entries(fields)){
     const value=entry[key];
+    if(key==='city'&&cityName(old.city)===cityName(value))continue;
     if(!present(value))continue;
     if(key==='pricePerPerson'&&!Number.isFinite(value))continue;
     if(key==='url'&&old.url&&sameLink(old,entry))continue;
