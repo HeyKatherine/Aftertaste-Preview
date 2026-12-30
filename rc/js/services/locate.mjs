@@ -30,6 +30,19 @@ const branchLabel=(s,city)=>local(s,city).replace(/(.{2,})分店$/,'$1店');
 const branch=a=>splitName(a.name||'')[1]||a.name||'';
 const roadPrefix=/^(.+?(?:路|街|大道|巷|道)\d+(?:-\d+)?号)/;
 const unit=s=>s.match(/(?:^|[^\da-z-])([a-z]*\d+(?:-\d+)*[a-z]?)$/)?.[1];
+// A bare door can omit a floor or unit, but not an arbitrary building,
+// entrance, or numbered sub-address such as 67号之三.
+function sameDoorDetail(brand,a,b){
+  const city=cityFor(a);
+  if(!city||short(b.city)!==city||norm(b.name)!==norm(brand)||
+    (branch(a)&&norm(branch(a))!==norm(brand)))return false;
+  const left=streetKey(a.street,city,b.district),right=streetKey(b.street,city,b.district);
+  const door=left.match(roadPrefix)?.[1];
+  if(!door||right.match(roadPrefix)?.[1]!==door||left===right)return false;
+  if(left!==door&&right!==door)return false;
+  const suffix=(left===door?right:left).slice(door.length);
+  return /^(?:b?\d{1,2}层(?:之?[一二三四五六七八九十百零〇\da-z-]+(?:号铺|铺|室)?)?|[a-z]?\d+(?:-\d+)?[a-z]?)$/.test(suffix);
+}
 function compatibleStreet(left,right,sameName){
   if(!left||!right)return false;
   const roadA=left.match(roadPrefix)?.[1],roadB=right.match(roadPrefix)?.[1];
@@ -103,7 +116,8 @@ export function rankedPlaces(brand,a,rows,siblings=[]){
 // Preserve the building and street number. Only shorten the query, never a saved address.
 export function addressQuery(street){
   const raw=(street||'').trim().normalize('NFKC');
-  const clean=raw.replace(/(大厦|广场|商场|购物中心|万象城|商城|商厦)[a-z]{0,3}\d+(?:-\d+)*[a-z]?$/i,'$1')
+  const clean=raw.replace(/([路街巷道]\d+(?:-\d+)?号)(?:首|[一二三四五六七八九十\d]+)[层楼]之[一二三四五六七八九十百零〇\d]+(?:商铺|铺|室)?$/,'$1')
+    .replace(/(大厦|广场|商场|购物中心|万象城|商城|商厦)[a-z]{0,3}\d+(?:-\d+)*[a-z]?$/i,'$1')
     .replace(/(?:商铺|铺位|店铺)?\s*[a-z]{0,3}\d+(?:-\d+)*[a-z]?\s*(?:号商铺|号铺|商铺|铺位|店铺|铺|室)$/i,'')
     .replace(/(?:负?[一二三四五六七八九十首]+[层楼]|[bBlL]?\d+(?:层|楼|[fF]))$/,'').trim();
   return clean||raw;
@@ -145,7 +159,7 @@ export function mapResults({rows,total,more}){
 
 // A mall may return many unrelated tenants. Require a complete result set and
 // exactly one matching store, without deduplicating similar names or coordinates.
-export function singleStoreMatch(brand,address,rows){
+export function singleStoreMatch(brand,address,rows,allowDoorDetail=true){
   if(!brand||!address||validLocation(address.location)||!rows.length)return;
   const city=cityFor(address);
   if(!city||!rows.every(p=>p.complete||rows.length===1&&p.unique))return;
@@ -160,6 +174,11 @@ export function singleStoreMatch(brand,address,rows){
     return street.length>=4&&street===other;
   });
   if(matches.length===1)return matches[0];
+  if(!matches.length&&allowDoorDetail){
+    const named=rows.filter(p=>norm(p.name)===norm(brand));
+    const p=named[0];
+    if(named.length===1&&validLocation(p)&&sameDoorDetail(brand,address,{...p,street:p.address}))return p;
+  }
 }
 
 export function buildingMatch(a,rows){
@@ -242,7 +261,10 @@ function conflicts(brand,a,b,unique){
     const street=s=>s.replace(/\d+(?:-\d+)?号$/,'');
     if(!unique||street(roadA)===street(roadB))return true;
   }
-  return [floor,unit].some(part=>part(left)&&part(right)&&part(left)!==part(right));
+  const sub=s=>s.match(/号之([一二三四五六七八九十百零〇\d]+)/)?.[1];
+  if(sub(left)!==sub(right))return true;
+  const room=s=>s.match(/层之([一二三四五六七八九十百零〇\d]+)/)?.[1]||unit(s);
+  return [floor,room].some(part=>part(left)&&part(right)&&part(left)!==part(right));
 }
 
 function crossCheck(brand,a,options,reference,siblings,complete,unique){
@@ -280,7 +302,8 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
   const rows=[...(shop.value?.rows||[]),...(chain.value?.rows||[])];
   const data=address.value||{rows:[]};
   const options=rankedPlaces(brand,a,rows,siblings);
-  const exact=singleStoreMatch(brand,a,mapResults(data));
+  // Use the full city search, not just the address results, to establish uniqueness.
+  const exact=singleStoreMatch(brand,a,mapResults(data),false);
   if(exact&&!siblings.some(s=>s!==a&&s.amapId&&s.amapId===exact.amapId)){
     const location={lat:exact.lat,lng:exact.lng};
     const same=options.find(b=>exact.amapId?b.amapId===exact.amapId:distanceFrom(b.location,location)<1);
@@ -299,6 +322,15 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
   const alias=brand.match(/^([a-z][a-z0-9&'-]{3,})\s+(?=.*[烘焙蛋糕茶饮餐咖啡])/i)?.[1]
     ||brand.match(/^([一-鿿]{3,})[·•](?=.+)/)?.[1];
   const unique=uniqueStore(brand,a,chain.value,[...(shop.value?.rows||[]),...data.rows],options);
+  const doorMatch=unique&&sameDoorDetail(brand,a,unique)&&!options.some(b=>b!==unique&&b.score)&&
+    !siblings.some(s=>s!==a&&validLocation(s.location)&&distanceFrom(s.location,unique.location)<=isolation)&&
+    [...rows,...data.rows].every(p=>norm(p.name)!==norm(brand)||!p.address||
+      streetKey(p.address,city,p.district)===streetKey(a.street,city,p.district)||
+      sameDoorDetail(brand,a,{...p,street:p.address}));
+  if(doorMatch){
+    unique.score=2;
+    unique.strong=true;
+  }
   let building=!data.more&&(data.total==null||data.total===data.rows.length)&&buildingMatch(a,data.rows);
   // Spend at most one address refinement: a precise door OR a named building.
   // Never use the coordinates of an unrelated tenant or a road centre.
@@ -311,7 +343,7 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
       if(extra&&!extra.more&&(extra.total==null||extra.total===extra.rows.length))building=buildingMatch({...a,street:name},extra.rows);
     }
   }
-  const needDoor=address.value&&!building&&(options.length||complete&&!hasBrand||alias&&street);
+  const needDoor=!doorMatch&&address.value&&!building&&(options.length||complete&&!hasBrand||alias&&street);
   let doorFailed=false;
   const reference=building||(needDoor?await matchDoor(a,resolve).catch(()=>{doorFailed=true;}):undefined);
   const otherNearby=reference&&data.rows.some(p=>validLocation(p.location)&&
@@ -335,6 +367,7 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
     if(!q||label==='门店'&&full===brand)continue;
     details.push(label+'「'+q+'」 · '+(result.value?result.value.rows.length+' 项'+(result.value.more?'（还有更多）':''):'查询失败'));
   }
+  if(doorMatch)details.push('同城唯一同名，路名和门牌一致');
   if(refinement)details.push('楼栋补查「'+refinement+'」');
   if(doorFailed)details.push('门牌查询失败');
   else if(reference)details.push('已找到'+(building?'楼栋':'门牌')+'位置');
