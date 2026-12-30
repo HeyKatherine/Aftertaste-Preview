@@ -44,10 +44,28 @@ function validate(m){
     }
   }
 }
+// Keep discovery state per library. Never carry raw search responses or credentials.
+function portableDiscovery(d){
+  if(d===undefined)return;
+  check(object(d)&&typeof d.monthly==='boolean'&&strings(d.cities)&&
+    [d.include,d.exclude].every(ids=>Array.isArray(ids)&&ids.every(Number.isSafeInteger))&&
+    Array.isArray(d.ignored)&&Array.isArray(d.history),'分店检查记录异常');
+  const ignored=d.ignored.map(x=>{
+    check(object(x)&&Number.isSafeInteger(x.shopId)&&strings([x.name,x.city,x.street,x.amapId]));
+    const {shopId,name,city,street,amapId}=x;
+    return {shopId,name,city,street,amapId};
+  });
+  const history=d.history.slice(0,6).map(h=>{
+    check(object(h)&&typeof h.complete==='boolean'&&[h.at,h.checked,h.found].every(n=>Number.isSafeInteger(n)&&n>=0)&&h.at<=8640000000000000);
+    const {at,checked,found,complete}=h;
+    return {at,checked,found,complete};
+  });
+  return {monthly:d.monthly,include:d.include,exclude:d.exclude,cities:d.cities,ignored,history};
+}
 export function snapshot(model,light=false){
   const {shops,removed=[],categories,rules={},renames={},wishes=[],migration}=model;
   // Device settings, clipboard permission, map credentials and old backup meta never travel.
-  const m=JSON.parse(JSON.stringify({shops,removed,categories,rules,renames,wishes,migration},
+  const m=JSON.parse(JSON.stringify({shops,removed,categories,rules,renames,wishes,migration,discovery:portableDiscovery(model.discovery)},
     (k,v)=>/^(?:apiKey|amapKey|securityJsCode|securityCode|mapKey|meta|__proto__)$/i.test(k)?undefined:v));
   for(const r of all(m)){
     r.photos??=[];

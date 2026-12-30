@@ -676,3 +676,13 @@ dialog.collecting{--ticket-bg:#fffbef;--wash:#fff7d9;background:linear-gradient(
 .darkUI #lookupState .matched{color:var(--green)}
 .darkUI #lookupState .attention{color:#ffba86}
 .darkUI .collecting footer .solid{background:var(--sun);color:#22221c}
+
+.profile.checkDue{position:relative}
+.profile.checkDue::after{content:"";position:absolute;top:1px;right:1px;width:9px;height:9px;border-radius:50%;background:#b94023;border:2px solid var(--paper)}
+#discovery .scanIntro{background:var(--soft);border-radius:20px;padding:18px}
+#discovery .scanIntro h2{margin:6px 0}
+#discovery label.row{padding-block:10px;gap:10px;align-items:center}
+#discovery .poi small{margin-top:4px}
+#discovery .block{padding:5px 12px}
+#discovery .block button{padding-inline:0;min-height:48px;text-align:left}
+#discovery progress{accent-color:var(--solid);width:100%}

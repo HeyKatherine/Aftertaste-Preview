@@ -1,3 +1,5 @@
+import {discoveryPanel} from './discovery.mjs';
+import {due} from '../../js/services/discovery.mjs';
 import {distanceLabel,reviewLimit,cityFor,setMissingPoint,addressQuery,locationQuery,openingPlaces,buildingMatch,mapResults,singleStoreMatch} from '../../js/services/locate.mjs';
 import {batchLocations} from './batch.mjs';
 import {backupPanel,backupHint} from './backup.mjs?v=8';
@@ -124,7 +126,8 @@ function go(n){
 }
 const coverId=r=>r.photos?.includes(r.coverId)?r.coverId:r.photos?.[0];
 const cover=r=>r.photos?.length?image(coverId(r),'art'):dishArt(Object.keys(model.renames||{}).find(c=>model.renames[c]===r.cuisine)||r.cuisine);
-const profile=()=>button(icon('me'),'tab:2','profile','aria-label="我的"');
+const discoveryDue=()=>configured()&&due(shops,model.discovery);
+const profile=()=>button(icon('me'),'tab:2',discoveryDue()?'profile checkDue':'profile','aria-label="我的"');
 function brand(){return '<header class="brand"><b>回味 <em>Aftertaste</em></b>'+profile()+'</header>'}
 function card(r,find=false,reason='',row,index) {
   const addresses=row?.branches,first=row?.first.address;
@@ -1125,8 +1128,9 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC37 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC38 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
+    ${row('发现新分店'+(discoveryDue()?'<small class="accent">可检查</small>':''),'discoverBranches')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
 
@@ -1550,6 +1554,21 @@ const actions={
       (r?button(esc(r.name+(address&&address.name!==r.name?' · '+address.name:'')),'detail:'+r.id+(address?':'+r.addresses.indexOf(address):''),'light full'):'')+'</div>';
   }).join('')||'没有旧版心愿记录'),
   switchLibrary:libraries,librarySource:i=>switchLibrary(keys[i]),
+  discoverBranches:()=>discoveryPanel({model,dialog,sheet,esc,settings:preferences,
+    async commit(prefs,changes){
+      const previous=model.discovery;
+      const before=shops.slice();
+      model.discovery=prefs;
+      for(const next of changes)shops[shops.findIndex(r=>r.id===next.id)]=next;
+      if(!await persist()){
+        model.discovery=previous;
+        before.forEach((shop,i)=>shops[i]=shop);
+        return false;
+      }
+      if(changes.length)view=null;
+      render();
+      return true;
+    }}),
   backup2:()=>backupPanel({model,key:inTrial?trialKey:null,title:inTrial?libraryName(model,keys.indexOf(trialKey)):'本机主收藏',
     read:id=>inTrial?trialPhoto(id,trialKey):readPhoto(id),sheet,dialog,switchLibrary,esc,render,
     hasRecent:recent.length>0,
