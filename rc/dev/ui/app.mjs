@@ -9,7 +9,7 @@ import {createMap,guangzhou} from './map.mjs?v=6b';
 import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs?v=7h';
 import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
 import {collect,branchSearch} from './collect.mjs?v=7h';
-import {parseShare,categoryFor,dpURL,dianpingAppURL,rememberCity,cityViewport} from '../../js/services/dianping.mjs?v=7f';
+import {parseShare,categoryFor,dpURL,dianpingAppURL,rememberCity,cityViewport,cityCorrections,mergeCityCorrections} from '../../js/services/dianping.mjs?v=7f';
 import {configure,configured,remembered,mapConfigSummary,updateMapConfig,search,publicPlaces} from '../../js/services/places.mjs';
 import { ratingName, locationLabel, label, modes, matches, sorts, searchLibrary, recorded, editVisitNote, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs?v=7i';
 
@@ -337,7 +337,8 @@ function find(){
      ${button('筛选'+(n?' · '+n:'')+icon('down',14),'filters','pill')}
     </div>${mapPanel()}<section id="nearby"></section>`;
 }
-const recentKey=storage+'.places.'+(inTrial?trialKey:'main');
+const placesKey=key=>storage+'.places.'+key;
+const recentKey=placesKey(inTrial?trialKey:'main');
 let recent=[],myPosition=null,placeRun=0,allPlaces=false;
 try{recent=JSON.parse(localStorage.getItem(recentKey)||'[]').filter(p=>validLocation(p)&&typeof p.name==='string').slice(0,3)}catch{}
 function rememberPlace(p){
@@ -1108,7 +1109,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC30 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC31 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
@@ -1532,6 +1533,17 @@ const actions={
   switchLibrary:libraries,librarySource:i=>switchLibrary(keys[i]),
   backup2:()=>backupPanel({model,key:inTrial?trialKey:null,title:inTrial?libraryName(model,keys.indexOf(trialKey)):'本机主收藏',
     read:id=>inTrial?trialPhoto(id,trialKey):readPhoto(id),sheet,dialog,switchLibrary,esc,render,
+    hasRecent:recent.length>0,
+    exportSettings(includeRecent){
+      return {cities:cityCorrections(),radius:defaultRadius,theme,city:localStorage.getItem('aftertaste.rc9b.city'),
+        clipboard:!!model.auto,recent:includeRecent?recent.map(p=>({...p,street:p.street||''})):undefined};
+    },
+    restoreSettings({cities,radius,theme,city,recent},newKey){
+      mergeCityCorrections(cities);
+      if(localStorage.getItem(prefKey)===null)localStorage.setItem(prefKey,JSON.stringify({radius,theme}));
+      if(city!==null&&localStorage.getItem('aftertaste.rc9b.city')===null)localStorage.setItem('aftertaste.rc9b.city',city);
+      if(recent?.length)localStorage.setItem(placesKey(newKey),JSON.stringify(recent));
+    },
     async checkCurrent(){
       if(inTrial?(await loadTrial(trialKey))?.revision!==trial.revision:localStorage.getItem(storage)!==saved)
         throw Error('收藏库已经变化，请刷新后重新导出。');

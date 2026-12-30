@@ -20,7 +20,7 @@ async function marks(m){
   return rows;
 }
 const btn=(id,t,cls='light')=>'<button type="button" id="'+id+'" class="'+cls+'">'+t+'</button>';
-export function backupPanel({model,key,title,read,checkCurrent,switchLibrary,sheet,dialog,esc,render}){
+export function backupPanel({model,key,title,read,hasRecent,exportSettings,restoreSettings,checkCurrent,switchLibrary,sheet,dialog,esc,render}){
   const $=sel=>dialog.querySelector(sel);
   let download;
   const release=()=>{if(download){URL.revokeObjectURL(download);download=null}};
@@ -44,8 +44,9 @@ export function backupPanel({model,key,title,read,checkCurrent,switchLibrary,she
       '<p>'+esc(backupHint(key))+'</p><small id="bkChanges"></small>'+
       (previous.text?'<small>轻量备份 · '+date(previous.text)+'</small>':'')+
       '<small id="bkSpace"></small></section><h3>备份当前收藏库</h3>'+
+      (hasRecent?'<label><input id="bkPlaces" type="checkbox"> 包含最近使用的地点及坐标（最多 3 个）</label>':'')+
       btn('bkFull','完整备份 · 含照片','solid full')+btn('bkText','轻量备份 · 不含照片','light full')+
-      '<p class="sub">包含分店、笔记、分类、到访及已移出记录。文件未加密，请妥善保存。地图密钥、设备偏好和剪贴板权限不随库导出。</p>'+
+      '<p class="sub">两种备份均包含分店、笔记、到访、回收站、分类记忆、城市纠正、外观、默认范围、优先城市及剪贴板开关。不含地图密钥、剪贴板内容和系统权限。文件未加密，请妥善保存。</p>'+
       '<h3>从 2.0 文件恢复</h3>'+btn('bkPick','选择备份文件','light full')+
       '<input type="file" id="bkFile" hidden><small>先核对，再新建副本，不会覆盖当前库。旧版 JSON 请使用「旧版备份迁移」。</small>');
     $('#bkFull').onclick=()=>prepare(false);
@@ -76,18 +77,20 @@ export function backupPanel({model,key,title,read,checkCurrent,switchLibrary,she
     }};
   }
   async function prepare(light){
+    const includeRecent=!!$('#bkPlaces')?.checked;
     const {live,progress}=working('准备备份');
     try{
       await checkCurrent();
       const m=snapshot(model,light), rows=light?null:await marks(m);
-      const blob=await pack(m,light,read,progress);
+      const settings=exportSettings(includeRecent);
+      const blob=await pack(m,light,read,progress,settings);
       await checkCurrent();
       if(!live())return;
       const name='Aftertaste-2-'+(light?'text':'full')+'-'+new Date().toISOString().replace(/[:.]/g,'-')+(light?'.json':'.atbak');
       const file=new File([blob],name,{type:blob.type});
       const share=navigator.canShare?.({files:[file]});
       page('保存备份','<section><h2>'+(light?'轻量备份 · 无照片':'完整备份 · 含照片')+'</h2>'+totals(m)+
-        '<p>'+name+'</p><small>'+size(file.size)+'</small></section><a class="bkDownload" download="'+name+'">下载备份文件</a>'+
+        settingsSummary(settings)+'<p>'+name+'</p><small>'+size(file.size)+'</small></section><a class="bkDownload" download="'+name+'">下载备份文件</a>'+
         (share?btn('bkShare','分享或存储到「文件」','light full'):'')+
         '<p id="bkNote" class="sub">请在手机「文件」中确认已保存，再点下方确认。仅生成文件不会记为完成。</p>',
         btn('bkBack','返回')+btn('bkConfirm','已保存文件','solid'));
@@ -107,6 +110,10 @@ export function backupPanel({model,key,title,read,checkCurrent,switchLibrary,she
       };
     }catch(e){if(live())error(e)}
   }
+  function settingsSummary(s){
+    return s?'<small>城市纠正 '+Object.keys(s.cities).length+' 条 · 最近地点 '+(s.recent?.length||0)+' 个 · 含个人偏好</small>':
+      '<small>旧版 2.0 备份未附带偏好和城市纠正，本机设置将保留。</small>';
+  }
   async function preview(file){
     const {live,progress}=working('检查备份文件');
     try{
@@ -119,6 +126,9 @@ export function backupPanel({model,key,title,read,checkCurrent,switchLibrary,she
       const duplicate=!!existing, edited=existing?.revision>1;
       page('恢复预览','<section><small>'+(data.full?'完整备份':'轻量备份 · 无照片')+' · '+date(data.date)+'</small>'+
         '<h2>文件内容</h2>'+totals(data.model)+'<small>'+size(file.size)+' · '+data.model.categories.length+' 个分类 · 文件校验通过</small></section>'+
+        settingsSummary(data.settings)+
+        (data.settings&&(!duplicate||edited)?'<small>新建副本时补入缺少的城市纠正和偏好，冲突时保留本机设置。最近地点仅写入新副本。</small>'+
+          (data.settings.clipboard?'<label><input id="bkClipboard" type="checkbox"> 在新副本中重新开启剪贴板识别</label>':''):'')+
         (!data.full?'<p class="accent">轻量备份不含照片，原库照片仍保留。</p>':'')+
         '<h3>当前库 · '+esc(title)+'</h3>'+totals(current())+
         '<p>'+(duplicate?'该文件已经恢复过。'+(edited?'原恢复副本后来有修改，可另存一份文件中的原始状态。':'可直接打开已有副本，无需重复导入。'):'将创建新副本，原库保留。完成后可从「我的 → 切换食单」返回。')+'</p>'+
@@ -139,10 +149,15 @@ export function backupPanel({model,key,title,read,checkCurrent,switchLibrary,she
     }catch(e){if(live())error(e)}
   }
   async function restore(data,another=false){
+    const allowClipboard=!!$('#bkClipboard')?.checked;
     const live=page('正在恢复','<p>正在写入并核对新副本，请勿关闭页面。</p><progress></progress>');
     dialog.inert=true;
     try{
-      const newKey=await restoreCopy(data,another);
+      const newKey=await restoreCopy(data,another,allowClipboard);
+      if(data.settings){
+        try{restoreSettings(data.settings,newKey)}
+        catch{alert('食单已恢复，部分偏好或城市记录未写入。请检查本机存储空间和权限。')}
+      }
       if(live())switchLibrary(newKey);
     }catch(e){if(live())error(e)}
     finally{dialog.inert=false}

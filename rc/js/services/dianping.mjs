@@ -49,6 +49,24 @@ function cleanCity(value){
 function savedCity(id){
   try{return cleanCity(localStorage.getItem(cityPrefix+id));}catch{return '';}
 }
+export function cityCorrections(){
+  const entries={};
+  for(let i=0;i<localStorage.length;i++){
+    const key=localStorage.key(i);
+    if(!key?.startsWith(cityPrefix))continue;
+    const id=key.slice(cityPrefix.length);
+    if(!/^[1-9]\d*$/.test(id))continue;
+    const name=cleanCity(localStorage.getItem(key));
+    if(name)entries[id]=name;
+  }
+  return entries;
+}
+export function mergeCityCorrections(entries){
+  for(const [id,name] of Object.entries(entries)){
+    if(!/^[1-9]\d*$/.test(id)||!cleanCity(name)||savedCity(id))continue;
+    if(cityIndex[id]?.[0]!==name)localStorage.setItem(cityPrefix+id,cleanCity(name));
+  }
+}
 export function rememberCity(url,city){
   const id=cityId(url),name=cleanCity(city);
   if(!id||!name)return false;

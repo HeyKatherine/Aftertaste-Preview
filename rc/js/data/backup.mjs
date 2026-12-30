@@ -71,7 +71,31 @@ async function photoHash(blob){
   check(image,'照片无法解码，已停止处理');image.close();
   return digest(await blob.arrayBuffer());
 }
-export async function pack(model,light,read,progress=()=>{}){
+// Optional v2 envelope extension. Never serialize an entire browser settings object.
+function portableSettings(value){
+  if(value===undefined)return undefined;
+  const valid=ok=>check(ok,'备份中的偏好设置或城市记录异常');
+  valid(object(value)&&object(value.cities)&&typeof value.clipboard==='boolean');
+  const {radius,theme,city,clipboard,recent}=value;
+  valid([0,500,1000,3000,5000].includes(radius)&&['','light','dark'].includes(theme));
+  valid(city===null||typeof city==='string'&&city.length<=100);
+  const cities={};
+  for(const [id,name] of Object.entries(value.cities)){
+    valid(/^[1-9]\d*$/.test(id)&&typeof name==='string'&&/^[一-鿿]{2,20}$/.test(name));
+    cities[id]=name;
+  }
+  const settings={cities,radius,theme,city,clipboard};
+  if(recent!==undefined){
+    valid(Array.isArray(recent)&&recent.length<=3);
+    settings.recent=recent.map(p=>{
+      valid(object(p)&&typeof p.name==='string'&&typeof p.street==='string'&&
+        Number.isFinite(p.lat)&&Math.abs(p.lat)<=85.05113&&Number.isFinite(p.lng)&&Math.abs(p.lng)<=180);
+      return {name:p.name,street:p.street,lat:p.lat,lng:p.lng};
+    });
+  }
+  return settings;
+}
+export async function pack(model,light,read,progress=()=>{},settings){
   const m=snapshot(model,light), keys=ids(m), photos=[], parts=[];
   for(const id of keys){
     progress(photos.length+1,keys.length);
@@ -79,7 +103,7 @@ export async function pack(model,light,read,progress=()=>{}){
     photos.push({id,type:blob?.type,size:blob?.size,hash:await photoHash(blob)});
     parts.push(blob);
   }
-  const data={version:2,kind:light?'text':'full',model:m,photos};
+  const data={version:2,kind:light?'text':'full',model:m,photos,settings:portableSettings(settings)};
   const hash=await fingerprint(data);
   const header=encoder.encode(JSON.stringify({format:'aftertaste',date:new Date().toISOString(),hash,data}));
   check(header.length<=limit,'文字资料超出当前备份容量');
@@ -111,5 +135,5 @@ export async function unpack(file,progress=()=>{}){
     photos.set(entry.id,blob);pos+=entry.size;
   }
   check(pos===file.size,'备份文件长度异常');
-  return {model:m,photos,hash,date,full};
+  return {model:m,photos,hash,date,full,settings:portableSettings(data.settings)};
 }

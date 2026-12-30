@@ -53,10 +53,10 @@ export async function createTrial(result,photos,categories,key='current'){
 }
 
 // A new key and add-only writes make duplicate imports atomic across tabs.
-export function restoreCopy({model,photos,hash,date,full},another=false){
+export function restoreCopy({model,photos,hash,date,full,settings},another=false,allowClipboard=false){
   const key='restore-'+hash+(another?'-'+crypto.randomUUID():'');
   return writeCopy({...model,createdAt:new Date().toISOString(),restoredFrom:date,
-    restoredKind:full?'full':'text',auto:false},photos,key).then(()=>key);
+    restoredKind:full?'full':'text',auto:allowClipboard===true&&settings?.clipboard===true},photos,key).then(()=>key);
 }
 // Photo IDs are immutable. Only refresh still-referenced IDs from this exact backup.
 export function repairPhotos({hash,full,photos},key){
