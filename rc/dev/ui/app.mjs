@@ -9,7 +9,7 @@ import {createMap,guangzhou} from './map.mjs?v=6b';
 import {blankFilters,findRows,distanceFrom,validLocation,parsePosition,shuffle} from '../../js/services/find.mjs?v=7h';
 import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
 import {collect,branchSearch} from './collect.mjs?v=7h';
-import {parseShare,categoryFor,dpURL,dianpingAppURL} from '../../js/services/dianping.mjs?v=7f';
+import {parseShare,categoryFor,dpURL,dianpingAppURL,rememberCity,cityViewport} from '../../js/services/dianping.mjs?v=7f';
 import {configure,configured,remembered,mapConfigSummary,updateMapConfig,search,publicPlaces} from '../../js/services/places.mjs';
 import { ratingName, locationLabel, label, modes, matches, sorts, searchLibrary, recorded, editVisitNote, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs?v=7i';
 
@@ -518,13 +518,15 @@ function gps(direct=false){
 function shopView(address){
   const city=address&&cityFor(address);
   if(city==='佛山'&&/^大良/.test(address.district||''))return {centre:[22.81,113.29],zoom:13};
+  const viewport=cityViewport(address?.url,city);
+  if(viewport&&address?.url)return {centre:viewport,zoom:11};
   const local=city&&shops.flatMap(r=>r.addresses).find(a=>Utils.shortCityName(a.city)===city&&validLocation(a.location));
   if(local)return {centre:local.location,zoom:11};
   const centres={广州:guangzhou,深圳:[22.54,114.06],佛山:[23.02,113.12],东莞:[23.02,113.75],
     珠海:[22.27,113.57],香港:[22.32,114.17],澳门:[22.19,113.54],上海:[31.23,121.47],
     北京:[39.91,116.4],杭州:[30.25,120.16],成都:[30.66,104.07]};
   if(Object.hasOwn(centres,city))return {centre:centres[city],zoom:11};
-  return {centre:[34,106],zoom:4};
+  return viewport?{centre:viewport,zoom:11}:{centre:[34,106],zoom:4};
 }
 function pick(r,k){
   const address=r?.addresses[k];
@@ -619,7 +621,10 @@ async function picked(){
   const entered=Utils.shortCityName($('#pinCity')?.value.trim());
   if(entered)next.addresses[k??next.addresses.length-1].city=entered;
   view=null;
-  if(await replaceShop(next))detail(next,k);
+  if(await replaceShop(next)){
+    if(entered)rememberCity(next.addresses[k]?.url,entered);
+    detail(next,k);
+  }
 }
 const filterKeys=['categories','subcategories','ratings','cities','scenes'];
 let draftRadius,draftMode,adjusting=false,libraryDeck=false,libraryFilters;
@@ -1103,7 +1108,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC29 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC30 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
@@ -1295,7 +1300,7 @@ function openCollect(target,editing,raw,manual=false){
         destroy(){active.destroy();if(picker===active)picker=null;}
       };
     },
-    async commit(r,index,hint){
+    async commit(r,index,hint,confirmedCity){
     r=shareDefaults(r);
     if(hint&&r.addresses[index])locationHints.set(r.addresses[index],hint);
     const previous=shops.findIndex(x=>x.id===r.id);
@@ -1306,6 +1311,8 @@ function openCollect(target,editing,raw,manual=false){
       if(previous<0)shops.shift();else shops[previous]=before;
       return;
     }
+    const saved=r.addresses[index];
+    if(confirmedCity&&saved?.city===confirmedCity)rememberCity(saved.url,confirmedCity);
     view=null;render();detail(r,index);
   }},target,editing,raw);
 }

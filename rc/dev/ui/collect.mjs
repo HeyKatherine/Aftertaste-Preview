@@ -1,7 +1,7 @@
 import {icon,dishArt} from './art.mjs?v=journal1';
 import {crossedBranch,cityFor,locationQuery,singleStoreMatch,searchStores} from '../../js/services/locate.mjs';
 import {validLocation} from '../../js/services/find.mjs';
-import {dpURL,norm,splitName,parseShare,categoryFor,inferCity} from '../../js/services/dianping.mjs?v=7f';
+import {dpURL,norm,splitName,parseShare,categoryFor,inferCity,cityId} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
 import {configured,search} from '../../js/services/places.mjs';
 
@@ -19,6 +19,7 @@ export function collect(ctx,target,editing,raw=''){
   const editSheet=sub('collectEdit','餐厅资料',`
     <div id="editName"></div><div id="splitHint"></div>
     <div class="row">${input('branch','分店名称','placeholder="可选"')}<div class="city">${input('city','城市','placeholder="如 广州"')}</div></div>
+    <small class="sub" id="cityLearning" hidden>修改城市并保存餐厅后，本机会记住这个点评城市编号。</small>
     ${input('street','详细地址','placeholder="可稍后补充"')}
     <div class="row">${input('district','商圈')}${input('price','人均 ¥','type="number" min="0" step=".01"')}${input('stars','点评评分')}</div>
     ${input('subcategory','点评分类')}
@@ -100,7 +101,7 @@ export function collect(ctx,target,editing,raw=''){
   $('#storeURL').value=link;
   const live=()=>panel.isConnected && $('dialog').open;
   const message=text=>{$('#problem').textContent=text;$('#branchProblem').textContent=text;};
-  let editSnapshot;
+  let editSnapshot,confirmedCity;
   const fields=()=>editSnapshot?.values||Object.fromEntries(['name','branch','city','street','district','price','stars','subcategory'].map(k=>[k,val(k)]));
   const entry=()=>fromShare({...fields(),url:link});
   const targetRow=()=>shops.find(r=>r.id===selected);
@@ -203,6 +204,7 @@ export function collect(ctx,target,editing,raw=''){
   }
   function editCollect(){
     editSnapshot={values:fields(),url:val('storeURL'),split:$('#splitHint').innerHTML};
+    $('#cityLearning').hidden=!cityId(link);
     $('#collectEdit').showModal();
   }
   function applyEdit(){
@@ -217,7 +219,9 @@ export function collect(ctx,target,editing,raw=''){
     editSnapshot=null;
     const changed=link!==url;
     link=url;$('#storeURL').value=url;
-    if(changed&&!val('city'))setCity();
+    if(changed)confirmedCity=null;
+    if(old.city!==val('city'))confirmedCity=Utils.shortCityName(val('city'));
+    else if(changed&&cityId(url))setCity();
     if(old.subcategory!==val('subcategory'))setCategory();
     if(changed||old.city!==val('city')||old.street!==val('street')&&(!point||door||addressMatch))invalidate();
     else if(old.name!==val('name')||old.branch!==val('branch'))rename();
@@ -297,6 +301,7 @@ export function collect(ctx,target,editing,raw=''){
     if(!skip&&city&&city!==Utils.shortCityName(val('city'))){
       invalidate();
       $('#city').value=city;
+      confirmedCity=city;
     }
     generation++;clearTimeout(timer);busy=false;queried=true;lookupTask=null;
     current=-1;resetPoint();hint=null;skipped=skip;lookupNote='';
@@ -322,6 +327,7 @@ export function collect(ctx,target,editing,raw=''){
   }
 
   function parse(){
+    confirmedCity=null;
     clearResults();customQuery=false;query.value='';
     invalidate();message('');locked=false;
     const data=parseShare(panel.value);
@@ -494,7 +500,7 @@ export function collect(ctx,target,editing,raw=''){
     if(!$('#rememberLine').hidden&&$('#remember').checked)model.rules={...model.rules,[f.subcategory]:val('category')};
     const pendingHint=hint||(!mapReady||!city?{options:[]}:null);
     invalidate();
-    commit(r,index,pendingHint);
+    commit(r,index,pendingHint,confirmedCity&&a.url===r.addresses[index]?.url?confirmedCity:null);
   }
   panel.oninput=parse;
   $('dialog').oninput=e=>{
@@ -506,7 +512,7 @@ export function collect(ctx,target,editing,raw=''){
       clearResults();return;
     }
     message('');
-    if(e.target.id==='link'){link=e.target.value;$('#storeURL').value=link;setCity();}
+    if(e.target.id==='link'){confirmedCity=null;link=e.target.value;$('#storeURL').value=link;setCity();}
     if(e.target.id==='owner'){selected=e.target.value?Number(e.target.value):null;locked=true;}
     if(e.target.id==='name')rename();
     if(['owner','link'].includes(e.target.id)){clearResults();invalidate();}

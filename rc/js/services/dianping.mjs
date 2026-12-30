@@ -1,3 +1,5 @@
+import {cityIndex} from './dianping-cities.mjs';
+
 const cities = '广州 深圳 上海 北京 佛山 东莞 珠海 中山 惠州 清远 肇庆 江门 汕头 杭州 南京 重庆 天津 成都 武汉 苏州 西安 长沙 厦门 福州 香港 澳门'.split(' ');
 export const norm = s => (s||'').normalize('NFKC').toLowerCase().replace(/[\s·•()\-]/g,'');
 export function dpURL(raw) {
@@ -38,7 +40,30 @@ export function cityId(url) {
 
 // Dianping IDs are independent of AMap adcodes. Never substitute the library's
 // most frequent city when a shared link doesn't identify a particular city.
-const cityIds=new Map(Object.entries({1:'上海',2:'北京',3:'杭州',4:'广州',7:'深圳',8:'成都',3508:'佛山'}));
+// Keep explicit corrections local to this installation, separate from restaurant backups.
+const cityPrefix='aftertaste.city.v1:'+new URL('.',import.meta.url).pathname;
+function cleanCity(value){
+  const name=(value||'').trim().replace(/特别行政区$|市$/,'');
+  return /^[一-鿿]{2,20}$/.test(name)?name:'';
+}
+function savedCity(id){
+  try{return cleanCity(localStorage.getItem(cityPrefix+id));}catch{return '';}
+}
+export function rememberCity(url,city){
+  const id=cityId(url),name=cleanCity(city);
+  if(!id||!name)return false;
+  try{
+    if(cityIndex[id]?.[0]===name)localStorage.removeItem(cityPrefix+id);
+    else localStorage.setItem(cityPrefix+id,name);
+    return true;
+  }catch{return false;}
+}
+export function cityViewport(url,city){
+  const row=cityIndex[cityId(url)];
+  if(!city)return;
+  const centre=row?.[0]===city?row:Object.values(cityIndex).find(r=>r[0]===city&&r.length===3);
+  if(centre?.length===3)return centre.slice(1);
+}
 const areas=[
   ['广州',/^(芳村|珠江新城|体育西路|白鹅潭|天河区|荔湾区|海珠区|越秀区|番禺区|广州塔)/],
   ['深圳',/^(福田区|罗湖区|宝安区|龙岗区|盐田区|深圳湾|华强北|南头古城|蛇口)/],
@@ -50,10 +75,11 @@ const areas=[
 ];
 export function inferCity(info,shops=[]) {
   const id=cityId(info.url);
+  const mapped=id&&(savedCity(id)||cityIndex[id]?.[0]);
+  if(mapped)return mapped;
   const address=(info.street||'').trim().replace(/^.{2,8}?省/,'');
   const explicit=address.match(/^([一-鿿]{2,7}?)市(?!场|集)/)?.[1];
   if(explicit)return explicit==='顺德'?'佛山':explicit;
-  if(cityIds.has(id))return cityIds.get(id);
   for(const value of [address,info.district||'',info.branch||'']){
     const area=areas.find(([,re])=>re.test(value));
     if(area)return area[0];
@@ -63,7 +89,7 @@ export function inferCity(info,shops=[]) {
   }
   if(id){
     const seen=new Set(shops.flatMap(r=>r.addresses)
-      .filter(a=>a.city&&cityId(a.url)===id).map(a=>a.city.trim().replace(/市$/,'')));
+      .filter(a=>a.locationSource==='manual'&&a.city&&cityId(a.url)===id).map(a=>a.city.trim().replace(/市$/,'')));
     // Older imports sometimes stored Guangzhou as a default for an unknown ID.
     if(seen.size===1&&!seen.has('广州'))return [...seen][0];
   }
