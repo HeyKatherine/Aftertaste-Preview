@@ -26,8 +26,8 @@ try{
     await new Promise(resolve=>setTimeout(resolve,200));
   }
   const response=await fetch('./js/services/locate.mjs',{cache:'no-store'});
-  if(!response.ok||!(await response.text()).includes('openingPlaces('))throw Error();
-  status.textContent='RC32 收藏页已就绪。若从主屏幕使用，请回到原入口重新打开。';
+  if(!response.ok||!(await response.text()).includes('distanceLabel('))throw Error();
+  status.textContent='RC33 收藏页已就绪。若从主屏幕使用，请回到原入口重新打开。';
   document.querySelector('a').hidden=false;
 }catch{
   status.textContent='未能确认更新。请联网重试，无需清除网站数据。';

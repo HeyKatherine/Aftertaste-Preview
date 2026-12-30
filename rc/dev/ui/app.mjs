@@ -1,4 +1,4 @@
-import {cityFor,setMissingPoint,addressQuery,locationQuery,openingPlaces,buildingMatch,mapResults,singleStoreMatch} from '../../js/services/locate.mjs';
+import {distanceLabel,reviewLimit,cityFor,setMissingPoint,addressQuery,locationQuery,openingPlaces,buildingMatch,mapResults,singleStoreMatch} from '../../js/services/locate.mjs';
 import {batchLocations} from './batch.mjs';
 import {backupPanel,backupHint} from './backup.mjs?v=8';
 import {identify,supplement,shareDefaults} from './supplement.mjs?v=7h';
@@ -595,9 +595,14 @@ async function searchPin(onOpen=false){
       return;
     }
     const sameName=byName?rows.filter(p=>p.name===r.name&&Utils.shortCityName(p.city)===city):[];
+    const suggested=sameName.length===1&&locationHints.get(a)?.options.find(b=>b.amapId&&b.amapId===sameName[0].amapId);
+    if(suggested?.metres>reviewLimit&&!moveTo.moved){
+      results.innerHTML='<small>'+esc(distanceLabel(suggested))+'，请核对后选择。</small>'+moveTo.points.map((p,i)=>button(esc([p.name,p.street].filter(Boolean).join(' · ')),'pinResult:'+i,'choice light')).join('');
+      return;
+    }
     if(!moveTo.moved&&sameName.length===1&&moveTo.points.includes(sameName[0])&&!data.more){
       pinResult(moveTo.points.indexOf(sameName[0]));moveTo.review=true;
-      results.textContent='请核对同名门店 · '+sameName[0].name+' · '+sameName[0].street;
+      results.textContent=['请核对同名门店',sameName[0].name,sameName[0].street,distanceLabel(suggested)].filter(Boolean).join(' · ');
       return;
     }
     const hit=data&&!moveTo.moved&&!sameName.length&&buildingMatch(a,data.rows);
@@ -1120,7 +1125,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC32 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC33 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
@@ -1166,13 +1171,13 @@ function locationChoices(host,r,k){
     select.className='full';
     select.setAttribute('aria-label','核对高德门店');
     select.add(new Option('选择门店位置…',''));
-    for(const [i,b] of options.entries())select.add(new Option([b.name,b.street].filter(Boolean).join(' · '),String(i)));
+    for(const [i,b] of options.entries())select.add(new Option([b.name,b.street,distanceLabel(b)].filter(Boolean).join(' · '),String(i)));
     const confirm=document.createElement('button');
     confirm.type='button';confirm.className='light full';confirm.hidden=true;
     select.onchange=()=>{
       const b=options[select.value];
       confirm.hidden=!b;
-      confirm.textContent=b?'确认位置 · '+[b.name,b.street].filter(Boolean).join(' · '):'';
+      confirm.textContent=b?'确认位置 · '+[b.name,b.street,distanceLabel(b)].filter(Boolean).join(' · '):'';
     };
     confirm.onclick=async()=>{
       if(!shops.includes(r)||confirm.disabled)return;
@@ -1182,6 +1187,9 @@ function locationChoices(host,r,k){
       if(await replaceShop(next)){view=null;detail(next,k);}else confirm.disabled=false;
     };
     panel.append(select,confirm);
+    if(options.length===1&&options[0].metres>100&&options[0].metres<=reviewLimit){
+      select.value='0';select.onchange();
+    }
   }
   host.append(panel);
 }

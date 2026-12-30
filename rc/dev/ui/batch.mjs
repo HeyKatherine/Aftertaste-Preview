@@ -1,6 +1,6 @@
 import {configured} from '../../js/services/places.mjs';
 import {validLocation} from '../../js/services/find.mjs';
-import {cityFor,lookupLocation,setMissingPoint} from '../../js/services/locate.mjs';
+import {distanceLabel,cityFor,lookupLocation,setMissingPoint} from '../../js/services/locate.mjs';
 
 export function batchLocations({shops,sheet,dialog,esc,button,save}){
   const missing=shops.flatMap(r=>r.addresses.map((a,k)=>({r,a,k}))).filter(x=>!validLocation(x.a.location));
@@ -48,7 +48,7 @@ export function batchLocations({shops,sheet,dialog,esc,button,save}){
       return `<section class="journalNote"><b>${title}</b><small>${street}</small>
         ${options.length?`<label>${options.some(b=>b.strong)?'匹配一致':'请核对，默认跳过'}
           <select class="full" data-result="${i}"><option value="-1">跳过</option>
-          ${options.map((b,j)=>`<option value="${j}" ${b.strong?'selected':''}>${esc([b.name,b.street].filter(Boolean).join(' · '))}</option>`).join('')}</select></label><small class="selectedPlace"></small>`:
+          ${options.map((b,j)=>`<option value="${j}" ${b.strong?'selected':''}>${esc([b.name,b.street,distanceLabel(b)].filter(Boolean).join(' · '))}</option>`).join('')}</select></label><small class="selectedPlace"></small>`:
           '<p>未找到同城门店，已跳过</p>'}</section>`;
     }).join('');
     const selects=[...host.querySelectorAll('select')];
@@ -57,7 +57,7 @@ export function batchLocations({shops,sheet,dialog,esc,button,save}){
       let duplicate=false;
       for(const el of selects){
         const item=results[el.dataset.result],b=item.options[el.value];
-        el.closest('section').querySelector('.selectedPlace').textContent=b?[b.name,b.street].filter(Boolean).join(' · '):'';
+        el.closest('section').querySelector('.selectedPlace').textContent=b?[b.name,b.street,distanceLabel(b)].filter(Boolean).join(' · '):'';
         if(!b)continue;
         const key=item.r.id+':'+(b.amapId||JSON.stringify(b.location));
         if(used.has(key))duplicate=true;

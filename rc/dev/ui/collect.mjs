@@ -1,5 +1,5 @@
 import {icon,dishArt} from './art.mjs?v=journal1';
-import {crossedBranch,cityFor,locationQuery,openingPlaces,mapResults,singleStoreMatch,searchStores} from '../../js/services/locate.mjs';
+import {distanceLabel,reviewLimit,crossedBranch,cityFor,locationQuery,openingPlaces,mapResults,singleStoreMatch,searchStores} from '../../js/services/locate.mjs';
 import {validLocation} from '../../js/services/find.mjs';
 import {dpURL,norm,splitName,parseShare,categoryFor,inferCity,cityId} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
@@ -79,8 +79,9 @@ export function collect(ctx,target,editing,raw=''){
     const hasPoint=point||poi?.location||validLocation(editing?.location);
     const review=reviewPlaces();
     const sameName=review.some(b=>sameStoreName(f.name,entry(),b));
+    const far=review.length===1&&review[0].metres>reviewLimit;
     const status=door?'已按门牌定位 · 楼栋位置':hasPoint?'已定位'+(pinLabel?' · '+pinLabel:''):
-      skipped?'暂未设置位置':sameName?'找到同名门店 · 请核对地址':review.length?'可能是本店 · 核对地图位置':lookupNote||(imported&&!mapReady?'未配置高德，自动定位未开启':imported&&!f.city?'未识别城市 · 点击填写':'')||(f.street?(mapReady?'确认位置':'添加地图位置'):'添加位置');
+      skipped?'暂未设置位置':far?distanceLabel(review[0])+' · 请核对':sameName?'找到同名门店 · 请核对地址':review.length?'可能是本店 · 核对地图位置':lookupNote||(imported&&!mapReady?'未配置高德，自动定位未开启':imported&&!f.city?'未识别城市 · 点击填写':'')||(f.street?(mapReady?'确认位置':'添加地图位置'):'添加位置');
     const line=[f.city,f.district].filter(Boolean).join(' · ');
     $('#lookupState').innerHTML=(f.street?'<b>'+esc(f.street)+'</b>':'')+(line&&ticket?'<small>'+esc(line)+'</small>':'')+
       '<span class="'+(hasPoint?'matched':f.street?'attention':'')+'">'+(hasPoint?icon('check',15)+' ':'')+esc(status)+'</span>';
@@ -161,7 +162,7 @@ export function collect(ctx,target,editing,raw=''){
     showHints=false;$('#matchRows').replaceChildren();
   }
   function placeDistance(p){
-    return Number.isFinite(p.metres)?' · 距地址约 '+Math.round(p.metres)+' 米':'';
+    return distanceLabel(p)?' · '+distanceLabel(p):'';
   }
   function showSelection(){
     $('#pointState').textContent=draftPin?.review?'高德 · '+draftPin.name+' · '+draftPin.street+placeDistance(draftPin)+'。请核对后确认。':draftPin?.name||'搜索地点，或拖动地图将十字对准门店';
@@ -199,6 +200,21 @@ export function collect(ctx,target,editing,raw=''){
       const located=review.filter(a=>validLocation(a.location));
       if(located.length)return showReview(located);
       query.value=review[0].name;
+    }
+    if(!customQuery&&!draftPin&&imported&&mapReady&&val('searchCity')&&(busy||!queried)&&!skipped){
+      const run=queryRun;
+      results.textContent='正在核对门店距离…';
+      Promise.resolve(lookup()).then(()=>{
+        if(run!==queryRun||!mapSheet.open||!live())return;
+        results.replaceChildren();
+        if(draftPin)return;
+        const ranked=reviewPlaces().filter(b=>validLocation(b.location));
+        if(ranked.length)return showReview(ranked);
+        const hit=hint?.options.find(b=>b.strong);
+        if(hit)return selectPoint({...hit.location,name:hit.name,original:true});
+        searchLocation(true);
+      });
+      return;
     }
     if(query.value.trim()&&val('searchCity'))searchLocation(true);
     else if(query.value.trim())results.textContent='请先填写城市，再搜索门店';
@@ -380,11 +396,11 @@ export function collect(ctx,target,editing,raw=''){
   }
   function showReview(review){
     places=review.map(a=>({...a.location,name:a.name,street:a.street,amapId:a.amapId,review:true,metres:a.metres}));
-    if(places.length===1){
+    if(places.length===1&&!(places[0].metres>reviewLimit)){
       if(norm(places[0].name)===norm(val('name')))query.value=val('name');
       return selectPoint(places[0]);
     }
-    results.innerHTML='以下地点可能是本店，请核对地址。'+places.map((p,i)=>
+    results.innerHTML=(places.length===1?'同名门店离点评地址较远，请核对后选择。':'以下地点可能是本店，请核对地址。')+places.map((p,i)=>
       button('<span>'+esc(p.name)+'<small>'+esc(p.street)+placeDistance(p)+'</small></span>','chooseLocation:'+i,'choice light full')).join('');
   }
   function eligible(a,i){

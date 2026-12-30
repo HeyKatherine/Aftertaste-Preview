@@ -186,7 +186,10 @@ export function buildingMatch(a,rows){
 export async function matchDoor(a,resolve=geocode){
   const city=cityFor(a);
   if(!city||validLocation(a.location))return;
-  const door=local(a.street,city).match(roadPrefix)?.[1];
+  // 七号铺 is a unit, not necessarily building 7. Require the returned unit too.
+  const raw=streetKey(a.street,city);
+  const number=raw.match(roadPrefix)?.[1];
+  const door=number&&/^(商铺|铺)$/.test(raw.slice(number.length))?raw:number;
   if(!door)return;
   const rows=await resolve(city+'市'+door,city);
   if(rows.length!==1)return;
@@ -202,18 +205,47 @@ export async function matchDoor(a,resolve=geocode){
 // Distances are in metres. Both POI and geocoder results have
 // already been converted to WGS84 by places.mjs.
 const near=40, isolation=100, tooFar=200;
+export const reviewLimit=300;
+export function distanceLabel(p){
+  if(!Number.isFinite(p?.metres))return '';
+  return (p.metres>reviewLimit?'地址相距较远 · ':'')+'距地址约 '+Math.round(p.metres)+' 米';
+}
 
-function conflicts(brand,a,b){
+// Count the unfiltered city results, before invalid points and saved siblings
+// are removed. A missing page or a conflicting POI cannot establish uniqueness.
+function uniqueStore(brand,a,chain,other,options){
+  const city=cityFor(a),label=norm(branch(a)),base=norm(brand);
+  const title=label&&label!==base?base+label:base;
+  const exact=p=>norm(p.name)===title;
+  if(!chain||chain.more||chain.total!=null&&chain.total!==chain.rows.length)return;
+  const named=chain.rows.filter(exact);
+  if(named.length!==1)return;
+  const [p]=named;
+  if(short(p.city)!==city||!validLocation(p.location))return;
+  const same=(id,location)=>validLocation(location)&&(!p.id||!id||p.id===id)&&distanceFrom(p.location,location)<2;
+  if(other.some(row=>exact(row)&&!same(row.id,row.location)))return;
+  return options.find(b=>!b.uncertain&&same(b.amapId,b.location)&&
+    (norm(b.name)===title||label&&norm(b.name)===label));
+}
+
+function conflicts(brand,a,b,unique){
   const city=cityFor(a);
   const name=branchLabel(branch(a),city),other=branchLabel(b.name,city);
   if(name&&name!==norm(brand)&&other!==norm(brand)&&name!==other)return true;
   const left=streetKey(a.street,city,b.district),right=streetKey(b.street,city,b.district);
   const road=s=>s.match(roadPrefix)?.[1];
   const floor=s=>s.match(/(b?\d+)层/)?.[1];
-  return [road,floor,unit].some(part=>part(left)&&part(right)&&part(left)!==part(right));
+  // Different streets can describe different entrances. Keep explicit
+  // discrepancies on the same road, floor or unit as manual checks.
+  const roadA=road(left),roadB=road(right);
+  if(roadA&&roadB&&roadA!==roadB){
+    const street=s=>s.replace(/\d+(?:-\d+)?号$/,'');
+    if(!unique||street(roadA)===street(roadB))return true;
+  }
+  return [floor,unit].some(part=>part(left)&&part(right)&&part(left)!==part(right));
 }
 
-function crossCheck(brand,a,options,reference,siblings,complete){
+function crossCheck(brand,a,options,reference,siblings,complete,unique){
   if(!reference)return;
   for(const b of options){
     b.metres=distanceFrom(reference.location,b.location);
@@ -223,8 +255,9 @@ function crossCheck(brand,a,options,reference,siblings,complete){
   if(close.length>1)for(const b of close)if(b.score<2)b.strong=false;
   const best=close[0];
   const occupied=siblings.some(s=>s!==a&&validLocation(s.location)&&distanceFrom(reference.location,s.location)<=isolation);
-  if(complete&&close.length===1&&!occupied&&best.metres<=near&&!best.uncertain&&
-    !options.some(b=>b!==best&&b.score)&&!conflicts(brand,a,best)){
+  const relaxed=!!best&&best===unique;
+  if(complete&&close.length===1&&!occupied&&(relaxed||best.metres<=near)&&!best.uncertain&&
+    !options.some(b=>b!==best&&b.score)&&!conflicts(brand,a,best,relaxed)){
     best.byDistance=!best.strong;
     best.strong=true;
   }
@@ -260,19 +293,32 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
   }
   if(chain.status==='rejected'&&!options.length)throw chain.reason;
   const hasBrand=data.rows.some(p=>norm(splitName(p.name||'')[0])===norm(brand));
-  const complete=chain.value&&shop.value&&address.value&&!chain.value.more&&!shop.value.more;
+  const complete=!!address.value&&[chain.value,shop.value].every(result=>
+    result&&!result.more&&(result.total==null||result.total===result.rows.length));
   // A door can verify an actual store or supply a fallback only for a complete search.
   const alias=brand.match(/^([a-z][a-z0-9&'-]{3,})\s+(?=.*[烘焙蛋糕茶饮餐咖啡])/i)?.[1]
     ||brand.match(/^([一-鿿]{3,})[·•](?=.+)/)?.[1];
-  const building=buildingMatch(a,data.rows);
+  const unique=uniqueStore(brand,a,chain.value,[...(shop.value?.rows||[]),...data.rows],options);
+  let building=!data.more&&(data.total==null||data.total===data.rows.length)&&buildingMatch(a,data.rows);
+  // Spend at most one address refinement: a precise door OR a named building.
+  // Never use the coordinates of an unrelated tenant or a road centre.
+  let refinement;
+  if(!building&&unique&&!unique.strong&&complete&&!data.more&&!streetKey(a.street,city).match(roadPrefix)){
+    const name=street.match(/^(.{2,}?(?:大厦|广场|购物中心|万象城|商厦|商业城|写字楼|大楼))(?=.{1,30}$)/)?.[1];
+    if(name&&/^(?:[东西南北]区|[a-zA-Z]?座|[a-zA-Z]?\d|首层|[一二三四五六七八九十]+楼)/.test(street.slice(name.length))){
+      refinement=name;
+      const extra=await query(name).catch(()=>null);
+      if(extra&&!extra.more&&(extra.total==null||extra.total===extra.rows.length))building=buildingMatch({...a,street:name},extra.rows);
+    }
+  }
   const needDoor=address.value&&!building&&(options.length||complete&&!hasBrand||alias&&street);
   let doorFailed=false;
   const reference=building||(needDoor?await matchDoor(a,resolve).catch(()=>{doorFailed=true;}):undefined);
   const otherNearby=reference&&data.rows.some(p=>validLocation(p.location)&&
     norm(splitName(p.name||'')[0])===norm(brand)&&distanceFrom(p.location,reference.location)<=isolation&&
     !options.some(b=>p.id?b.amapId===p.id:distanceFrom(b.location,p.location)<1));
-  crossCheck(brand,a,options,reference,siblings,complete&&!otherNearby);
-  if(alias&&street&&!options.some(b=>b.score||b.strong)){
+  crossCheck(brand,a,options,reference,siblings,complete&&!otherNearby,unique);
+  if(alias&&!unique&&street&&!options.some(b=>b.score||b.strong)){
     const extra=await query(storeQuery(alias,a)).catch(()=>({rows:[]}));
     const hit=rankedPlaces(alias,a,rows.concat(extra.rows,data.rows),siblings).find(b=>b.strong&&b.score>=2);
     if(hit){
@@ -289,11 +335,12 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
     if(!q||label==='门店'&&full===brand)continue;
     details.push(label+'「'+q+'」 · '+(result.value?result.value.rows.length+' 项'+(result.value.more?'（还有更多）':''):'查询失败'));
   }
+  if(refinement)details.push('楼栋补查「'+refinement+'」');
   if(doorFailed)details.push('门牌查询失败');
   else if(reference)details.push('已找到'+(building?'楼栋':'门牌')+'位置');
   if(!options.length)details.push('没有可确认的同城门店');
   for(const b of options.slice(0,3)){
-    details.push([b.name,b.street,Number.isFinite(b.metres)?'距地址约 '+Math.round(b.metres)+' 米':''].filter(Boolean).join(' · '));
+    details.push([b.name,b.street,distanceLabel(b)].filter(Boolean).join(' · '));
   }
   return {rows,options,details,more:chain.value?.more,warning:chain.reason||shop.reason||address.reason};
 }
