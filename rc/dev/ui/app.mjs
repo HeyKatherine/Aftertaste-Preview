@@ -66,14 +66,17 @@ let collectActions={};
 
 const dotEnabled=true; // Enabled only by the independent RC build.
 const dot=dotEnabled?dotBridge({model,key:inTrial?trialKey:'original',sheet,dialog,esc,render,
-  async commit(next,uid){
+  async commit(next,uid,entries=[]){
+    const ids=entries.map(([id])=>id);
+    if(!inTrial&&entries.length)await writePhotos(entries);
     const i=shops.findIndex(r=>r.id===next.id);
     const old=shops[i],receipts=model.dotReceipts;
     if(i<0)shops.unshift(next);else shops[i]=next;
     model.dotReceipts=[uid,...(receipts||[])].slice(0,100);
-    if(!await persist()){
+    if(!await persist(entries)){
       if(i<0)shops.shift();else shops[i]=old;
       model.dotReceipts=receipts;
+      if(!inTrial&&ids.length)await deletePhotos(ids);
       return false;
     }
     view=null;render();return true;
@@ -1149,7 +1152,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC44 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}${dot?row('连接 Dot','connectDot'):''}</div>
+    <p class="sub">回味 2.0 RC45 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}${dot?row('连接 Dot','connectDot'):''}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('发现新分店'+(discoveryDue()?'<small class="accent">可检查</small>':''),'discoverBranches')}
     ${row('批量匹配地图位置','batchLocations')}

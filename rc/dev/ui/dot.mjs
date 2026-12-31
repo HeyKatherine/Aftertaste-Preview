@@ -2,6 +2,21 @@ import {catalog} from './dot-catalog.mjs';
 import {prepareChange} from './dot-actions.mjs';
 import {kinds} from './dot-fields.mjs';
 
+async function decodeDotPhotos(photos=[]){
+  return Promise.all(photos.map(async data=>{
+    const bytes=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
+    const blob=new Blob([bytes],{type:'image/jpeg'});
+    const url=URL.createObjectURL(blob);
+    try{
+      const img=new Image();
+      img.src=url;
+      await img.decode();
+      if(!img.naturalWidth||Math.max(img.naturalWidth,img.naturalHeight)>1280)throw Error();
+      return [Utils.uuid(),blob];
+    }catch{throw Error('照片无法读取，未保存，请拒绝后重新提交。')}
+    finally{URL.revokeObjectURL(url)}
+  }));
+}
 const endpoint='https://aftertaste-dot-lab.heyheykatherine.workers.dev';
 export function dotBridge({model,key,commit,sheet,dialog,esc,render}){
   const storage='aftertaste.dot.'+location.pathname.replace(/index\.html$/,'')+':'+key;
@@ -57,7 +72,7 @@ export function dotBridge({model,key,commit,sheet,dialog,esc,render}){
     const live=()=>root.isConnected&&dialog.open;
     const button=(text,action,cls='light full')=>'<button type="button" class="'+cls+'" data-dot="'+action+'">'+text+'</button>';
     const privacy='<p class="sub">只与配对的浏览器共享本食单的餐厅名、门店地址、分类、评价、人均、推荐菜和场景。不会上传原有笔记、照片、到访日期、坐标或密钥。</p>'+
-      '<small>配对后修改会同步至独立 Cloudflare 测试库。Dot 提交的内容暂存在云端，手机确认才写入。打开回味或用 Dot 查食单都会自动续期，连续 90 天未使用才会过期，断开时删除云端副本。</small>';
+      '<small>配对后修改会同步至独立 Cloudflare 测试库。Dot 提交的照片仅供预览，手机确认保存或拒绝后从测试库删除。未处理的配图请求 24 小时后过期。打开回味或用 Dot 查食单都会自动续期，连续 90 天未使用才会过期，断开时删除云端副本。</small>';
     const message=m=>{if(live())root.querySelector('[role=status]').textContent=m};
     function home(){
       if(!live())return;
@@ -84,6 +99,7 @@ export function dotBridge({model,key,commit,sheet,dialog,esc,render}){
         catch(e){valid=false;detail=e.message}
         return '<div class="block"><b>'+esc(kinds[p.kind]||'请求')+' · '+esc(p.name)+'</b>'+
           '<p style="white-space:pre-wrap">'+esc(applied?'已在本机保存，等待回执':detail||'加入想去')+'</p>'+
+          (p.photos?'<div class="row" style="overflow:auto">'+p.photos.map((data,j)=>'<img style="width:30%;height:108px;object-fit:contain" alt="待确认照片 '+(j+1)+'" src="data:image/jpeg;base64,'+esc(data)+'">').join('')+'</div><small>请在 '+esc(new Date(p.photoExpiry).toLocaleString('zh-CN'))+' 前处理</small>':'')+
           '<div class="row">'+(applied?'':button('拒绝','reject:'+i,'sub grow'))+
           (valid||applied?button(applied?'重发回执':'确认写入','accept:'+i,'solid grow'):'')+'</div></div>';
       }).join('');
@@ -118,12 +134,14 @@ export function dotBridge({model,key,commit,sheet,dialog,esc,render}){
         if(!pending.some(q=>q.uid===p.uid))throw Error('请求已失效，请刷新');
         if(!accepted&&model.dotReceipts?.includes(p.uid))throw Error('已在本机保存，请刷新并重发回执');
         if(accepted&&!model.dotReceipts?.includes(p.uid)){
-          const {next}=prepareChange(model,p,Utils.todayISO());
-          if(!await commit(next,p.uid))throw Error('写入失败，请重试');
+          const entries=await decodeDotPhotos(p.photos);
+          if(!live())return;
+          const {next}=prepareChange(model,p,Utils.todayISO(),entries.map(([id])=>id));
+          if(!await commit(next,p.uid,entries))throw Error('写入失败，请重试');
           message('本机已保存，正在同步回执…');
         }
         if(accepted)clearTimeout(timer);
-        const synced=await send('resolve',{uid:p.uid,accepted,rows:accepted?catalog(model):undefined});
+        const synced=await send('resolve',{uid:p.uid,accepted,photoCount:p.photos?.length,rows:accepted?catalog(model):undefined});
         await refresh(synced);
       }
     }

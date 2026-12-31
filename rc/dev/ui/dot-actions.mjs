@@ -1,12 +1,12 @@
 import {parseShare,norm,categoryFor,shopId} from '../../js/services/dianping.mjs';
 import {cityName} from '../../js/services/find.mjs';
 import {knownBranch} from '../../js/services/branches.mjs';
-import {recorded} from './collection.mjs';
+import {recorded,editVisitNote} from './collection.mjs';
 
 import {catalog} from './dot-catalog.mjs';
 import {requestFields,requireValue,profileLabels,profileValues} from './dot-fields.mjs';
 // Construct a new restaurant or a replacement without mutating the active library.
-export function prepareChange(model,input,today){
+export function prepareChange(model,input,today,photoIds=[]){
   const x=requestFields(input),{kind,name,value}=x;
   const r=model.shops.find(s=>s.id===x.id);
   if(kind!=='add')requireValue(r&&r.name.trim()===name,'餐厅已更改，请重新查询');
@@ -59,6 +59,23 @@ export function prepareChange(model,input,today){
       lines.push(profileLabels[field]+' · '+(before||'未填写')+' → '+(after||'清空'));
     }
     description=(r.addresses.length>1?'全部 '+r.addresses.length+' 家门店共用\n':'')+lines.join('\n');
+  }else if(kind==='album'){
+    next={...r,photos:[...(r.photos||[]),...photoIds]};
+    description='追加到餐厅相册 · '+x.photos.length+' 张';
+  }else if(kind==='visitPhotos'){
+    const notes=r.visitNotes||[],index=notes.findIndex(n=>n.date===x.date);
+    const existing=index>=0||r.lastVisitAt===x.date||r.visitDates?.includes(x.date);
+    if(index>=0){
+      const note=notes[index];
+      next=editVisitNote(r,index,[note.text,value].filter(Boolean).join('\n'),[...(note.photoIds||[]),...photoIds]);
+    }else if(existing){
+      // Preserve the last note position used by legacy visit undo.
+      const at=r.undoVisit?.hasNote&&r.undoVisit.date!==x.date?Math.max(0,notes.length-1):notes.length;
+      next={...r,photos:[...(r.photos||[]),...photoIds],visitNotes:notes.slice()};
+      next.visitNotes.splice(at,0,{date:x.date,text:value,photoIds});
+      if(r.undoVisit?.date===x.date)next.undoVisit={...r.undoVisit,hasNote:true};
+    }else next=recorded(r,x.date,r.myRating||'',today,value,photoIds);
+    description=x.date+' · '+(existing?'追加到已有到访':'新增到访')+' · '+x.photos.length+' 张'+(value?'\n'+value:'');
   }else if(kind==='visit'){
     next=recorded(r,x.date,r.myRating||'',today,value);
     description=x.date+' '+value;

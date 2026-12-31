@@ -1,4 +1,4 @@
-export const kinds={profile:'编辑餐厅档案',add:'收藏餐厅',branch:'添加分店',visit:'记录到访',rate:'调整评价',dish:'补充推荐菜',note:'追加笔记',price:'更新人均'};
+export const kinds={album:'添加餐厅照片',visitPhotos:'到访配图',profile:'编辑餐厅档案',add:'收藏餐厅',branch:'添加分店',visit:'记录到访',rate:'调整评价',dish:'补充推荐菜',note:'追加笔记',price:'更新人均'};
 export const requireValue=(ok,msg)=>{if(!ok)throw Error(msg)};
 export function requestFields(input){
   requireValue(input&&Object.hasOwn(kinds,input.kind),'操作无效');
@@ -16,7 +16,16 @@ export function requestFields(input){
   if(x.kind==='profile')return {kind:x.kind,name:x.name,id:x.id,changes:profileChanges(input.changes)};
   if(x.kind==='rate')requireValue(['心头好','不错','一般','踩雷'].includes(x.value),'请选择评价');
   if(x.kind==='price')requireValue(/^\d{1,5}(\.\d{1,2})?$/.test(x.value)&&Number(x.value)>0,'请填写有效人均');
-  if(x.kind==='visit')requireValue(/^\d{4}-\d\d-\d\d$/.test(x.date),'请填写到访日期');
+  if(['album','visitPhotos'].includes(x.kind)){
+    const photos=input.photos;
+    requireValue(Array.isArray(photos)&&photos.length>=1&&photos.length<=3,'请选择 1 至 3 张照片');
+    for(const data of photos){
+      requireValue(typeof data==='string'&&data.length<=184000&&/^\/9j\/[a-zA-Z0-9+/]*={0,2}$/.test(data)&&data.length%4===0,'照片格式或大小不符合要求');
+      requireValue(atob(data.slice(-8)).endsWith('\xff\xd9'),'照片不完整');
+    }
+    x.photos=photos;
+  }
+  if(x.kind==='visit'||x.kind==='visitPhotos')requireValue(/^\d{4}-\d\d-\d\d$/.test(x.date),'请填写到访日期');
   if(['note','dish'].includes(x.kind))requireValue(x.value,'请填写内容');
   return x;
 }
