@@ -147,7 +147,7 @@ export function collect(ctx,target,editing,raw=''){
   }
   function setCategory(){
     const value=categoryFor(val('subcategory'),model.rules);
-    const category=Object.hasOwn(model.renames,value)?model.renames[value]:value;
+    const category=Object.hasOwn(model.renames||{},value)?model.renames[value]:value;
     $('#category').value=model.categories.includes(category)?category:'';
   }
   function setCity(){
@@ -547,9 +547,25 @@ export function collect(ctx,target,editing,raw=''){
     invalidate();
     commit(r,index,pendingHint,confirmedCity&&a.url===r.addresses[index]?.url?confirmedCity:null);
   }
-  panel.oninput=parse;
+  // A native paste, a newer read or typing must win over any pending clipboard prompt.
+  let pasteRun=0;
+  function readShare(){
+    pasteRun++;
+    parse();
+    if(!imported&&panel.value.trim()){
+      if(link)message('已识别点评链接，缺少店名。请粘贴包含店名的完整分享，或在下方填写店名。');
+      else if(panel.value.includes('://'))message('未识别到有效的点评链接，请核对分享原文。');
+    }
+  }
+  panel.oninput=readShare;
+  panel.onpaste=()=>{
+    const run=++pasteRun;
+    // Let the browser insert the text first. Avoid running lookup twice on normal input.
+    setTimeout(()=>{if(live()&&run===pasteRun&&panel.value.trim())readShare()},0);
+  };
   $('dialog').oninput=e=>{
     if(!live()||editSnapshot||e.target===panel||e.target.matches('[data-select]'))return;
+    pasteRun++;
     if(e.target===query)customQuery=!!query.value.trim();
     if(e.target===query||e.target.id==='searchCity'){
       if(e.target.id==='searchCity'||draftPin?.review||draftPin?.automatic){draftPin=null;showSelection();}
@@ -580,7 +596,7 @@ export function collect(ctx,target,editing,raw=''){
     repaste(){
       $('.shareBox').hidden=false;panel.focus();panel.select();
     },
-    writeManually(){manual=true;$('.shareBox').hidden=true;if(!imported)$('#name').focus();},
+    writeManually(){pasteRun++;manual=true;$('.shareBox').hidden=true;if(!imported)$('#name').focus();},
     useAsStore(i){
       const a=options[i];
       if(!a||!eligible(a,i)||!validLocation(a.location)||savedPin())return;
@@ -612,14 +628,15 @@ export function collect(ctx,target,editing,raw=''){
     },
     jump(){branchSnapshot=new Set(chosen);list();$('#collectBranches').showModal();},
     async paste(){
+      const run=++pasteRun;
       if(!navigator.clipboard?.readText){
         panel.focus();message('请长按上方输入框，选择「粘贴」。');return;
       }
-      try{
-        const text=await navigator.clipboard.readText();
-        if(!live())return;
-        panel.value=text;parse();
-      }catch{if(live()){message('请长按输入框粘贴，或使用 ⌘V。');panel.focus();}}
+      let text;
+      try{text=await navigator.clipboard.readText()}catch{/* Offer native paste below. */}
+      if(!live()||run!==pasteRun)return;
+      if(!text?.trim()){message('请长按输入框粘贴，或使用 ⌘V。');panel.focus();return;}
+      panel.value=text;readShare();
     },
     submit,more:()=>lookup(true),
 
