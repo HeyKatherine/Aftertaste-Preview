@@ -320,6 +320,57 @@ function crossCheck(brand,a,options,reference,siblings,complete,unique){
   options.sort((x,y)=>Number(y.strong)-Number(x.strong)||x.metres-y.metres);
 }
 
+// Compare the named complex, not the shared road, a generic mall suffix or a nearby tenant.
+function mallParts(street,city,district){
+  const raw=streetKey(street,city,district).replace(/[()]/g,'');
+  const tail=local(raw.replace(/^.*?\d+(?:-\d+)?号/,''),city);
+  const m=tail.match(/^(.{2,}?(?:太古里|太古汇|万象城|万象汇|购物中心|购物广场|商业广场|广场|商场|商城|购物公园|天街|大悦城|凯德城|天地|mall))(.*)$/);
+  if(!m)return;
+  const [,name,details]=m;
+  const phase=details.match(/^([一二三四五六七八九十0-9]+)期/)?.[1];
+  const zone=details.match(/^([a-z东西南北中])区/)?.[1];
+  const block=details.match(/(?:^|区|期)([a-z]?)(\d+|[a-z])号?(?:栋|座|幢)/);
+  const building=block&&((block[1]||(/^[a-z]$/.test(zone)?zone:''))+block[2].replace(/^0+(?=\d)/,''));
+  const floor=details.match(/(b?\d+)层/)?.[1];
+  const room=details.replace(/^.*(?:栋|座|幢|区|层)/,'').replace(/号$/,'')
+    .match(/^([a-z]*\d+(?:-[a-z]*\d+)*[a-z]?)$/)?.[1];
+  return {name,phase,zone,building,floor,room};
+}
+
+function uniqueMallStore(brand,a,chain,shop,nearby,siblings,reference){
+  const single=r=>r&&!r.more&&r.rows.length===1&&(r.total==null||r.total===1);
+  if(!single(chain)||!single(shop))return;
+  const p=shop.rows[0],other=chain.rows[0],city=cityFor(a);
+  if(!p.id||p.id!==other.id)return;
+  const mall=mallParts(a.street,city,p.district);
+  if(!mall)return;
+  const base=norm(brand),stem=norm(brand.split(/[·•]/)[0]);
+  const label=s=>branchLabel(s,city).replace(/店$/,'');
+  const expected=label(branch(a));
+  const sameBrand=name=>{
+    const key=norm(splitName(name||'')[0]);
+    return key===base||(/^[a-z]{5,}$/.test(stem)&&key.match(/^[a-z]+/)?.[0]===stem);
+  };
+  // Missing details are fine, but the two POIs must also agree with each other.
+  for(const hit of [p,other]){
+    if(!sameBrand(hit.name)||short(hit.city||hit.scopedCity)!==city||!validLocation(hit.location))return;
+    const store=label(splitName(hit.name)[1]);
+    if(store&&store!==(expected&&expected!==base?expected:mall.name))return;
+    const target=mallParts(hit.address,city,hit.district);
+    if(!target||target.name!==mall.name)return;
+    for(const field of ['phase','zone','building','floor','room']){
+      if(!target[field])continue;
+      if(mall[field]&&mall[field]!==target[field])return;
+      mall[field]=target[field];
+    }
+  }
+  if(distanceFrom(p.location,other.location)>near||
+    reference&&distanceFrom(reference.location,p.location)>tooFar)return;
+  if(siblings.some(s=>s!==a&&(s.amapId===p.id||validLocation(s.location)&&distanceFrom(s.location,p.location)<=isolation)))return;
+  if(nearby.some(b=>b.id!==p.id&&sameBrand(b.name)))return;
+  return {name:p.name,street:p.address,amapId:p.id,location:p.location,strong:true,score:2,byMall:true,fromAddress:true};
+}
+
 // Run independent searches together. A failed address request must not discard
 // usable name results; address-only hits must still pass singleStoreMatch.
 export async function searchStores(brand,a,siblings=[],request=search,resolve=geocode){
@@ -406,6 +457,14 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
       crossCheck(brand,a,options,reference,siblings,false);
     }
   }
+  // Reuse the two independent queries. A merged picker list cannot prove uniqueness.
+  const mall=full!==brand&&!options.some(b=>b.strong)&&
+    uniqueMallStore(brand,a,chain.value,shop.value,data.rows,siblings,reference);
+  if(mall){
+    const existing=options.find(b=>b.amapId===mall.amapId);
+    if(existing)Object.assign(existing,mall);
+    else options.unshift(mall);
+  }
   if(reference&&!options.length&&!hasBrand&&complete){
     options.push(reference);
   }
@@ -415,6 +474,7 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
     if(!q||label==='门店'&&full===brand)continue;
     details.push(label+'「'+q+'」 · '+(result.value?result.value.rows.length+' 项'+(result.value.more?'（还有更多）':''):'查询失败'));
   }
+  if(mall)details.push('同城同商场，品牌和门店搜索唯一且地点编号一致');
   if(intersection)details.push('同城唯一同名，店名和组合搜索均指向同一路口的门店');
   if(doorMatch)details.push('同城唯一同名，路名和门牌一致');
   if(refinement)details.push('楼栋补查「'+refinement+'」');
