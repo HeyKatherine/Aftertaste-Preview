@@ -25,6 +25,23 @@ export function dotBridge({model,key,commit,sheet,dialog,esc,render}){
     tail=tail.then(call,call);
     return tail;
   };
+  // Foreground only. Never upload a stale tab's catalog just to keep the link alive.
+  const renewed=storage+'.renewed';
+  let retryAfter=0;
+  async function keepPaired(){
+    const token=device(),now=Date.now();
+    if(!token||document.hidden||now<retryAfter)return;
+    try{
+      const age=now-Number(localStorage.getItem(renewed)||0);
+      if(age>=0&&age<86400000)return;
+      retryAfter=now+60000;
+      await send('renew',{},token);
+      if(device()===token)localStorage.setItem(renewed,String(now));
+    }catch{/* A later foreground event can retry without interrupting local use. */}
+  }
+  document.addEventListener('visibilitychange',keepPaired);
+  window.addEventListener('online',keepPaired);
+  keepPaired();
   function sync(){
     clearTimeout(timer);
     return send('sync',{rows:catalog(model)});
@@ -40,7 +57,7 @@ export function dotBridge({model,key,commit,sheet,dialog,esc,render}){
     const live=()=>root.isConnected&&dialog.open;
     const button=(text,action,cls='light full')=>'<button type="button" class="'+cls+'" data-dot="'+action+'">'+text+'</button>';
     const privacy='<p class="sub">只与配对的浏览器共享本食单的餐厅名、门店地址、分类、评价、人均、推荐菜和场景。不会上传原有笔记、照片、到访日期、坐标或密钥。</p>'+
-      '<small>配对后修改会同步至独立 Cloudflare 测试库。Dot 提交的内容暂存在云端，手机确认才写入。连续 7 天未同步会过期，断开时删除云端副本。</small>';
+      '<small>配对后修改会同步至独立 Cloudflare 测试库。Dot 提交的内容暂存在云端，手机确认才写入。打开回味或用 Dot 查食单都会自动续期，连续 90 天未使用才会过期，断开时删除云端副本。</small>';
     const message=m=>{if(live())root.querySelector('[role=status]').textContent=m};
     function home(){
       if(!live())return;
