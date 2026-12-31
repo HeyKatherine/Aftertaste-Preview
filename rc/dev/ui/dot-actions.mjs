@@ -3,7 +3,8 @@ import {cityName} from '../../js/services/find.mjs';
 import {knownBranch} from '../../js/services/branches.mjs';
 import {recorded} from './collection.mjs';
 
-import {requestFields,requireValue} from './dot-fields.mjs';
+import {catalog} from './dot-catalog.mjs';
+import {requestFields,requireValue,profileLabels,profileValues} from './dot-fields.mjs';
 // Construct a new restaurant or a replacement without mutating the active library.
 export function prepareChange(model,input,today){
   const x=requestFields(input),{kind,name,value}=x;
@@ -33,6 +34,31 @@ export function prepareChange(model,input,today){
       next={...r,addresses:[...r.addresses,address]};description='';
     }
     description=[description,f.name&&'点评店名 '+f.name,address.name,city,street,f.url&&'含点评链接'].filter(Boolean).join(' · ');
+  }else if(kind==='profile'){
+    const current=profileValues(catalog({shops:[r]})[0]);
+    const lines=[];
+    next={...r};
+    for(const [field,{before,after}] of Object.entries(x.changes)){
+      requireValue(current[field]===before,profileLabels[field]+'已更改，请拒绝并让 Dot 重新查询');
+      if(field==='name'){
+        requireValue(!model.shops.some(s=>s.id!==r.id&&norm(s.name)===norm(after)),'已有同名餐厅，请核对');
+        next.name=after;
+      }
+      if(field==='category'){
+        requireValue(!after||model.categories.includes(after),'食单中没有分类「'+after+'」，请先在手机添加');
+        next.cuisine=after;
+      }
+      if(field==='rating'){
+        requireValue(r.status==='visited','请先记录到访，再调整评价');
+        next.myRating=after==='心头好'?'必回访':after;
+      }
+      if(field==='price')next.pricePerPerson=after?Number(after):null;
+      if(field==='subcategory')next.subcategory=after;
+      if(field==='dishes')next.dishes=after?after.split('、'):[];
+      if(field==='scenes')next.scene=after?after.split('、'):[];
+      lines.push(profileLabels[field]+' · '+(before||'未填写')+' → '+(after||'清空'));
+    }
+    description=(r.addresses.length>1?'全部 '+r.addresses.length+' 家门店共用\n':'')+lines.join('\n');
   }else if(kind==='visit'){
     next=recorded(r,x.date,r.myRating||'',today,value);
     description=x.date+' '+value;
