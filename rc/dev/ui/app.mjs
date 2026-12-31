@@ -1,3 +1,4 @@
+import {dotBridge} from './dot.mjs';
 import {discoveryPanel} from './discovery.mjs';
 import {due} from '../../js/services/discovery.mjs';
 import {distanceLabel,reviewLimit,cityFor,setMissingPoint,addressQuery,locationQuery,openingPlaces,buildingMatch,mapResults,singleStoreMatch} from '../../js/services/locate.mjs';
@@ -63,7 +64,27 @@ const shops=model.shops=model.shops.map(separateBranchNotes).map(shareDefaults);
 if(model.removed)model.removed=model.removed.map(separateBranchNotes).map(shareDefaults);
 let collectActions={};
 
+const dotEnabled=true; // Enabled only by the independent RC build.
+const dot=dotEnabled?dotBridge({model,key:inTrial?trialKey:'original',sheet,dialog,esc,render,
+  async commit(next,uid){
+    const i=shops.findIndex(r=>r.id===next.id);
+    const old=shops[i],receipts=model.dotReceipts;
+    if(i<0)shops.unshift(next);else shops[i]=next;
+    model.dotReceipts=[uid,...(receipts||[])].slice(0,100);
+    if(!await persist()){
+      if(i<0)shops.shift();else shops[i]=old;
+      model.dotReceipts=receipts;
+      return false;
+    }
+    view=null;render();return true;
+  }}):null;
+
 async function persist(added=[],removed=[]){
+  const ok=await writeLibrary(added,removed);
+  if(ok)dot?.changed();
+  return ok;
+}
+async function writeLibrary(added,removed){
   if(inTrial){
     document.body.inert=true;
     try{
@@ -1128,13 +1149,13 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC38 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}</div>
+    <p class="sub">回味 2.0 RC39 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}${dot?row('连接 Dot','connectDot'):''}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('发现新分店'+(discoveryDue()?'<small class="accent">可检查</small>':''),'discoverBranches')}
     ${row('批量匹配地图位置','batchLocations')}
     ${row('回收站 · '+(model.removed?.length||0),'removed')}${row('分类管理','categories')}${row('以前想吃的','history')}</div>
 
-    <p class="sub">收藏仅保存在当前浏览器，与旧版、体验版分开。最近选过的食单和在线地点仅保留三处，可随时清空。GPS 和手填坐标仅本次使用。</p>
+    <p class="sub">收藏保存在当前浏览器。主动连接 Dot 后会同步精简食单到独立测试库。最近选过的食单和在线地点仅保留三处，可随时清空。GPS 和手填坐标仅本次使用。</p>
     ${button('查看收藏','tab:1','accent full')}</div>`;
 }
 function render() {
@@ -1554,6 +1575,7 @@ const actions={
       (r?button(esc(r.name+(address&&address.name!==r.name?' · '+address.name:'')),'detail:'+r.id+(address?':'+r.addresses.indexOf(address):''),'light full'):'')+'</div>';
   }).join('')||'没有旧版心愿记录'),
   switchLibrary:libraries,librarySource:i=>switchLibrary(keys[i]),
+  connectDot:()=>dot?.open(),
   discoverBranches:()=>discoveryPanel({model,dialog,sheet,esc,settings:preferences,
     async commit(prefs,changes){
       const previous=model.discovery;
@@ -1645,7 +1667,7 @@ if(!saved&&!keys.length&&!unavailable&&!location.hash&&!localStorage.getItem('af
   sheet('回味 2.0 · 候选版','<p>旧版和体验版的收藏仍在原处。选择一份最新的完整备份导入，两份资料不会自动合并。</p>'+
     button('从 2.0 体验版恢复','backup2','solid full')+
     button('旧版 JSON · 迁移预览','backup','light full')+
-    '<p class="sub">建议先添加到主屏幕，再从主屏幕打开并恢复。验收期间的修改只保存在本机。</p>',
+    '<p class="sub">建议先添加到主屏幕，再从主屏幕打开并恢复。默认只保存在本机，可选连接 Dot。</p>',
     button('从空食单开始','startEmpty','light full'));
 }
 if(location.hash==='#add'){history.replaceState(null,'',location.pathname+location.search);openCollect();}

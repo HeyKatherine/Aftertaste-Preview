@@ -1,0 +1,52 @@
+import {parseShare,norm,categoryFor,shopId} from '../../js/services/dianping.mjs';
+import {cityName} from '../../js/services/find.mjs';
+import {knownBranch} from '../../js/services/branches.mjs';
+import {recorded} from './collection.mjs';
+
+import {requestFields,requireValue} from './dot-fields.mjs';
+// Construct a new restaurant or a replacement without mutating the active library.
+export function prepareChange(model,input,today){
+  const x=requestFields(input),{kind,name,value}=x;
+  const r=model.shops.find(s=>s.id===x.id);
+  if(kind!=='add')requireValue(r&&r.name.trim()===name,'餐厅已更改，请重新查询');
+  let next,description=value;
+  if(kind==='add'||kind==='branch'){
+    const f=parseShare(value);
+    requireValue(!value||f.urls.length===1,'请粘贴一条完整点评分享，或留空');
+    const city=cityName(x.city||f.city),street=x.street||f.street;
+    const address={id:crypto.randomUUID(),city,street,name:x.branch||f.branch,district:f.district,
+      url:f.url,dianpingId:shopId(f.url),location:null};
+    if(f.url)requireValue(!model.shops.some(s=>s.addresses.some(a=>a.url===f.url||
+      address.dianpingId&&(a.dianpingId||shopId(a.url))===address.dianpingId)),'该点评门店已经收藏');
+    if(kind==='add'){
+      requireValue(!model.shops.some(s=>norm(s.name)===norm(name)),'已有同名餐厅，请改用添加分店');
+      const c=x.category||categoryFor(f.subcategory,model.rules);
+      const cuisine=model.categories.includes(c)?c:model.categories.includes('其他')?'其他':'';
+      next={id:Math.max(100,...model.shops.map(s=>s.id),...(model.removed||[]).map(s=>s.id))+1,
+        name,status:'wishlist',myRating:'',cuisine,subcategory:f.subcategory,pricePerPerson:Number(f.price)||null,
+        dianpingRating:f.stars,notes:'',addresses:street||city||f.url||address.name?[address]:[],
+        addedAt:today,tags:[],scene:[],links:[],photos:[],dishes:[],visitCount:0,lastVisitAt:null};
+      description=[cuisine,f.price&&'¥'+f.price+'/人',f.stars].filter(Boolean).join(' · ');
+    }else{
+      requireValue(city&&street,'分店需要城市和详细地址');
+      requireValue(!knownBranch(r.addresses,address,r.name),'门店已经存在');
+      next={...r,addresses:[...r.addresses,address]};description='';
+    }
+    description=[description,f.name&&'点评店名 '+f.name,address.name,city,street,f.url&&'含点评链接'].filter(Boolean).join(' · ');
+  }else if(kind==='visit'){
+    next=recorded(r,x.date,r.myRating||'',today,value);
+    description=x.date+' '+value;
+  }else if(kind==='rate'){
+    requireValue(r.status==='visited','请先记录到访，再调整评价');
+    next={...r,myRating:value==='心头好'?'必回访':value};
+  }else if(kind==='dish'){
+    const dishes=[...new Set([...(r.dishes||[]),...value.split(/[、，,\n]/).map(v=>v.trim()).filter(Boolean)])];
+    requireValue(dishes.length>(r.dishes||[]).length,'推荐菜已存在');
+    next={...r,dishes};
+  }else if(kind==='note'){
+    next={...r,notes:[r.notes,value].filter(Boolean).join('\n')};
+  }else if(kind==='price'){
+    next={...r,pricePerPerson:Number(value)};
+  }
+  return {next,description};
+}
