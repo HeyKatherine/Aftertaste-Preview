@@ -157,6 +157,30 @@ export function mapResults({rows,total,more}){
     street:p.address,address:p.address,city:p.city,district:p.district,amapId:p.id,unique,complete}));
 }
 
+// For manual review only. Never use the merged/deduplicated list to infer uniqueness.
+export function pickerResults(rows,city,source){
+  const seen=new Set();
+  const key=name=>norm(name).replace(/[^a-z0-9一-鿿]/g,'');
+  const brand=key(source?.brand);
+  const alias=brand.match(/^[a-z]{4,}/)?.[0];
+  const score=p=>{
+    const name=key(splitName(p.name||'')[0]);
+    if(!brand||!name)return 0;
+    if(name===brand)return 3;
+    if(name.includes(brand)||name.length>=3&&brand.includes(name))return 2;
+    return alias&&name.startsWith(alias)?1:0;
+  };
+  return [...(source?.targeted||[]),...rows]
+    .filter(p=>validLocation(p)&&(!p.city||short(p.city)===city))
+    .sort((a,b)=>score(b)-score(a))
+    .filter(p=>{
+      const id=p.amapId||JSON.stringify([p.lat,p.lng,norm(p.name)]);
+      if(seen.has(id))return false;
+      seen.add(id);
+      return true;
+    });
+}
+
 // A mall may return many unrelated tenants. Require a complete result set and
 // exactly one matching store, without deduplicating similar names or coordinates.
 export function singleStoreMatch(brand,address,rows,allowDoorDetail=true){
@@ -396,11 +420,13 @@ export async function searchStores(brand,a,siblings=[],request=search,resolve=ge
   if(refinement)details.push('楼栋补查「'+refinement+'」');
   if(doorFailed)details.push('门牌查询失败');
   else if(reference)details.push('已找到'+(building?'楼栋':'门牌')+'位置');
-  if(!options.length)details.push('没有可确认的同城门店');
+  const targeted=mapResults({rows}).filter(p=>!p.city||short(p.city)===city);
+  const picker={brand,city,street,targeted,address:address.value};
+  if(!options.length)details.push('未能自动确认本店，请在列表中核对店名和地址');
   for(const b of options.slice(0,3)){
     details.push([b.name,b.street,distanceLabel(b)].filter(Boolean).join(' · '));
   }
-  return {rows,options,details,more:chain.value?.more,warning:chain.reason||shop.reason||address.reason};
+  return {rows,options,details,picker,more:chain.value?.more,warning:chain.reason||shop.reason||address.reason};
 }
 
 export async function lookupLocation(...args){

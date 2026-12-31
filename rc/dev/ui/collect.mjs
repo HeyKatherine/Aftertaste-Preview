@@ -1,5 +1,5 @@
 import {icon,dishArt} from './art.mjs?v=journal1';
-import {distanceLabel,reviewLimit,crossedBranch,cityFor,locationQuery,openingPlaces,mapResults,singleStoreMatch,searchStores} from '../../js/services/locate.mjs';
+import {distanceLabel,reviewLimit,crossedBranch,cityFor,locationQuery,openingPlaces,mapResults,pickerResults,singleStoreMatch,searchStores} from '../../js/services/locate.mjs';
 import {cityName,validLocation} from '../../js/services/find.mjs';
 import {dpURL,norm,splitName,parseShare,categoryFor,inferCity,cityId} from '../../js/services/dianping.mjs?v=7f';
 import {fromShare,sameAddress,knownBranch,combine,candidate} from '../../js/services/branches.mjs';
@@ -284,10 +284,14 @@ export function collect(ctx,target,editing,raw=''){
     const active=()=>live()&&mapSheet.open&&run===queryRun;
     results.textContent='正在搜索 '+city+' 的地点…';
     try{
-      const rows=onOpen&&!customQuery&&!draftPin&&mapReady&&q===val('name')
+      const source=onOpen&&!customQuery&&!draftPin&&hint?.picker?.city===city&&
+        hint.picker.brand===val('name')?hint.picker:null;
+      const rows=source?.street===q&&(source.address||source.targeted.length)
+        ?mapResults(source.address||{rows:[]}):
+        onOpen&&!customQuery&&!draftPin&&mapReady&&q===val('name')
         ?mapResults(await openingPlaces(q,entry(),city)):await ctx.onlinePlaces(q,city);
       if(!active())return;
-      places=rows.filter(p=>!p.city||cityName(p.city)===city).slice(0,8);
+      places=pickerResults(rows,city,source).map(p=>source&&p.amapId?{...p,review:true}:p);
       const match=!draftPin&&singleStoreMatch(val('name'),{...entry(),city},rows);
       if(match){
         if(onOpen&&!customQuery&&imported&&mapReady&&!savedPin()&&!skipped&&
@@ -301,7 +305,8 @@ export function collect(ctx,target,editing,raw=''){
         if(exact.length===1&&exact[0].complete)return selectPoint({...exact[0],review:true});
       }
       if(!draftPin&&places[0])mapControl.center(places[0],15);
-      results.innerHTML=places.map((p,i)=>button('<span>'+esc(p.name)+'<small>'+esc(p.street||city)+'</small></span>','chooseLocation:'+i,'choice light full')).join('')||
+      const cards=places.map((p,i)=>button('<span>'+esc(p.name)+'<small>'+esc(p.street||city)+'</small></span>','chooseLocation:'+i,'choice light full'));
+      results.innerHTML=cards.slice(0,8).join('')+(cards.length>8?'<details><summary>查看更多地点（'+(cards.length-8)+'）</summary>'+cards.slice(8).join('')+'</details>':'')||
         '没搜到位置，可换一个关键词。';
     }catch{
       if(active())results.textContent='位置搜索暂不可用，已选位置保持不变。';
@@ -466,7 +471,7 @@ export function collect(ctx,target,editing,raw=''){
       }
       if(!next){
         const ranked=result.options;
-        hint={options:ranked,details:result.details};
+        hint={options:ranked,details:result.details,picker:result.picker};
         const hit=ranked.find(b=>b.strong);
         if(hit&&!point&&!validLocation(editing?.location)){
           if(hit.door){door=hit;point=hit.location;}
@@ -476,7 +481,7 @@ export function collect(ctx,target,editing,raw=''){
           if(hit.byRoad)pinLabel='同名同路 · 可调整';
           if(hit.byDistance)pinLabel='距地址约 '+Math.round(hit.metres)+' 米';
         }
-        lookupNote=ranked.length?'核对位置':'未匹配到门店 · 确认位置';
+        lookupNote=ranked.length?'核对位置':result.picker?.targeted.length?'找到候选地点 · 核对位置':'未匹配到门店 · 确认位置';
       }
       list();
       if(mapSheet.open&&!next){suggestions();showLookupDetails();}
