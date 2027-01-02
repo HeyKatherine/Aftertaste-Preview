@@ -1,7 +1,7 @@
 import {parseShare,norm,categoryFor,shopId} from '../../js/services/dianping.mjs';
 import {cityName} from '../../js/services/find.mjs';
 import {knownBranch} from '../../js/services/branches.mjs';
-import {recorded,editVisitNote} from './collection.mjs';
+import {recorded,knownDays,supplementVisit,validDay} from './collection.mjs';
 
 import {catalog} from './dot-catalog.mjs';
 import {requestFields,requireValue,profileLabels,profileValues} from './dot-fields.mjs';
@@ -62,23 +62,14 @@ export function prepareChange(model,input,today,photoIds=[]){
   }else if(kind==='album'){
     next={...r,photos:[...(r.photos||[]),...photoIds]};
     description='追加到餐厅相册 · '+x.photos.length+' 张';
-  }else if(kind==='visitPhotos'){
-    const notes=r.visitNotes||[],index=notes.findIndex(n=>n.date===x.date);
-    const existing=index>=0||r.lastVisitAt===x.date||r.visitDates?.includes(x.date);
-    if(index>=0){
-      const note=notes[index];
-      next=editVisitNote(r,index,[note.text,value].filter(Boolean).join('\n'),[...(note.photoIds||[]),...photoIds]);
-    }else if(existing){
-      // Preserve the last note position used by legacy visit undo.
-      const at=r.undoVisit?.hasNote&&r.undoVisit.date!==x.date?Math.max(0,notes.length-1):notes.length;
-      next={...r,photos:[...(r.photos||[]),...photoIds],visitNotes:notes.slice()};
-      next.visitNotes.splice(at,0,{date:x.date,text:value,photoIds});
-      if(r.undoVisit?.date===x.date)next.undoVisit={...r.undoVisit,hasNote:true};
-    }else next=recorded(r,x.date,r.myRating||'',today,value,photoIds);
-    description=x.date+' · '+(existing?'追加到已有到访':'新增到访')+' · '+x.photos.length+' 张'+(value?'\n'+value:'');
-  }else if(kind==='visit'){
-    next=recorded(r,x.date,r.myRating||'',today,value);
-    description=x.date+' '+value;
+  }else if(kind==='visitPhotos'||kind==='visit'){
+    requireValue(validDay(x.date)&&x.date<=today,'请选择今天或之前的有效日期');
+    const existing=knownDays(r).has(x.date);
+    description=x.date+' · '+(existing?'追加到已有到访':'新增到访')+
+      (x.photos?' · '+x.photos.length+' 张':'')+(value?'\n'+value:'');
+    // Preview precedes decoding. Never insert temporary IDs in the library.
+    if(x.photos&&!photoIds.length)return {description};
+    next=existing?supplementVisit(r,x.date,today,value,photoIds):recorded(r,x.date,r.myRating||'',today,value,photoIds);
   }else if(kind==='rate'){
     requireValue(r.status==='visited','请先记录到访，再调整评价');
     next={...r,myRating:value==='心头好'?'必回访':value};

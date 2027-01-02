@@ -14,7 +14,8 @@ import { dishArt, mark, navShape, icon } from './art.mjs?v=journal1';
 import {collect,branchSearch} from './collect.mjs?v=7h';
 import {parseShare,categoryFor,dpURL,dianpingAppURL,rememberCity,cityViewport,cityCorrections,mergeCityCorrections} from '../../js/services/dianping.mjs?v=7f';
 import {configure,configured,remembered,mapConfigSummary,updateMapConfig,search,publicPlaces} from '../../js/services/places.mjs';
-import { ratingName, locationLabel, label, modes, matches, sorts, searchLibrary, recorded, editVisitNote, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs?v=7i';
+import {visitDatePicker,displayDay} from './visit-date.mjs';
+import { knownDays,journalOrder,changeNoteDate,supplementVisit,ratingName, locationLabel, label, modes, matches, sorts, searchLibrary, recorded, editVisitNote, undoVisit, readPhoto, writePhotos, deletePhotos } from './collection.mjs?v=7i';
 
 const $ = s => document.querySelector(s);
 let recordView=null;
@@ -857,7 +858,7 @@ function library() {
 }
 function visitInfo(r){
   if(r.status!=='visited')return '';
-  return [r.visitCount?'去过 '+r.visitCount+' 次':'去过',r.lastVisitAt?'最近 '+r.lastVisitAt :null].filter(Boolean).join(' · ');
+  return [r.visitCount?'去过 '+r.visitCount+' 次':'去过',r.lastVisitAt?'最近 '+displayDay(r.lastVisitAt,Utils.todayISO()) :null].filter(Boolean).join(' · ');
 }
 function libraryCard(r,reason,index,act='detail:'+r.id,address=preferredAddress(r)){
   const text=[cost(r),reason||r.notes||r.dishes?.join('、')||r.subcategory].filter(Boolean).join(' · ');
@@ -934,9 +935,8 @@ function visit(r,correct=false,index){
   const note=history?r.visitNotes[index]:correct&&r.undoVisit.hasNote?r.visitNotes.at(-1):null;
   const current=draft={visit:true,ids:[...(note?.photoIds||[])],files:new Map(),albumIds:r.photos||[]};
   const action=history?'saveNote:'+r.id+':'+index:(correct?'correct:':'record:')+r.id;
-  sheet((history?'编辑到访笔记':correct?'修改上次记录':'记录这次到访')+' · '+esc(r.name),`
-    ${history?'<p>'+esc(note.date||'日期不详')+'</p>':`<label>什么时候去的？<select id="when"><option>今天</option><option>选择日期</option><option>记不清了</option></select></label>
-    <input id="day" type="date" aria-label="到访日期" max="${Utils.todayISO()}" hidden>`}
+  sheet((history?'编辑到访笔记':correct?'修改最近录入的到访':'记录这次到访')+' · '+esc(r.name),`
+    <div id="visitDate"></div><div id="visitMatch" role="status"></div>
     ${!history&&r.status==='wishlist'?ratingField(r):''}
     <label>这次的笔记（选填）<textarea rows="3" id="visitNote" placeholder="点了什么，有什么想记住的？"></textarea></label>
     <h3>这次的照片</h3>
@@ -945,24 +945,42 @@ function visit(r,correct=false,index){
     <div class="photoRow visitGrid" id="pictures"></div>
     ${current.albumIds.length?'<details class="reuse"><summary>从餐厅相册选取</summary><div class="photoRow" id="reusePhotos"></div></details>':''}
     <p id="visitError" class="accent" role="alert"></p>
-    ${history?button('删除这条笔记','deleteNote:'+r.id+':'+index,'accent'):'<small>同一天只记一次。日期记不清也可以留下笔记。</small>'}`,
+    ${history?button('删除这条笔记','deleteNote:'+r.id+':'+index,'accent'):'<small>圆点表示已有到访。选中同一天可补充笔记和照片。</small>'}`,
     button('返回','cancelEdit:'+r.id,'light')+button(history||correct?'保存修改':'保存',action,'solid'));
   dialog.classList.add('editing');
   $('#visitNote').value=note?.text||'';
-  if(correct){
-    const old=r.undoVisit.date;
-    $('#when').selectedIndex=old?1:2;
-    $('#day').hidden=!old;
-    $('#day').value=old||'';
-  }
-  if(!history)$('#when').onchange=()=>$('#day').hidden=$('#when').selectedIndex!==1;
+  const today=Utils.todayISO(),days=knownDays(r);
+  const initial=history?note.date:correct?r.undoVisit.date??null:today;
+  visitDatePicker($('#visitDate'),today,initial,days,date=>{
+    current.date=date;
+    const match=$('#visitMatch'),existing=days.has(date);
+    match.replaceChildren();
+    if(!$('#images').disabled)$('#visitError').textContent='';
+    if(history||correct){
+      if(existing&&date!==initial)match.textContent='这天已有到访，请选择其他日期。原记录会保留。';
+      return;
+    }
+    dialog.querySelector('footer .solid').textContent=existing?'补充本次记录':'保存';
+    if(!existing)return;
+    const prior=r.visitNotes?.find(n=>n.date===date);
+    match.textContent='这天已来过，追加内容不增加次数。'+(prior?.text?'\n'+prior.text:'');
+    if(prior?.photoIds?.length){
+      match.insertAdjacentHTML('beforeend','<div>'+prior.photoIds.map(id=>image(id)).join('')+'</div>');
+      fillPhotos(match);
+    }
+  });
   bindPhotos(current,action,$('#visitError'));
 }
 async function saveNote(r,k,remove=false){
   if(remove&&!confirm('删除这条笔记？到访次数和餐厅相册里的照片会保留。'))return;
   const text=remove?'':$('#visitNote').value.trim(),ids=remove?[]:draft.ids;
-  if(!remove&&!text&&!ids.length)return $('#visitError').textContent='请填写笔记、添加照片或选择删除这条笔记。';
-  await savePhotos(r,editVisitNote(r,k,text,ids),draft);
+  const original=r.visitNotes[k];
+  const dateOnly=!remove&&!text&&!ids.length&&!original.text&&!original.photoIds?.length&&draft.date!==original.date;
+  if(!remove&&!dateOnly&&!text&&!ids.length)return $('#visitError').textContent='请填写笔记、添加照片或选择删除这条笔记。';
+  try{
+    const base=remove?r:changeNoteDate(r,k,draft.date,Utils.todayISO());
+    await savePhotos(r,dateOnly?base:editVisitNote(base,k,text,ids),draft);
+  }catch(e){$('#visitError').textContent=e.message}
 }
 function ratingField(r){
   const selected=Constants.RATINGS.includes(r.myRating)?r.myRating:'';
@@ -981,11 +999,13 @@ async function replaceShop(r,added,removed){
 }
 async function record(r,quick,correct=false){
   const today=Utils.todayISO();
-  const date=quick?today:[today,$('#day').value,null][$('#when').selectedIndex];
+  const date=quick?today:draft.date;
   const rating=quick||r.status==='visited'?r.myRating:$('#rating input:checked')?.value||'';
   try{
     const base=correct?{...undoVisit(r),myRating:r.myRating}:r;
-    const next=recorded(base,date,rating,today,quick?'':$('#visitNote').value,quick?[]:draft.ids);
+    const append=!quick&&!correct&&knownDays(base).has(date);
+    const next=append?supplementVisit(base,date,today,$('#visitNote').value,draft.ids):
+      recorded(base,date,rating,today,quick?'':$('#visitNote').value,quick?[]:draft.ids);
     if(!quick)return await savePhotos(r,next,draft);
     if(!await replaceShop(next))return;
     dialog.close();
@@ -1121,7 +1141,7 @@ async function savePhotos(r,next,current){
     discardDraft();
     if(recordView){
       recordView.photo=coverId(next);
-      if(current.visit&&current.ids.length)recordView.journal=true;
+      if(current.visit&&(current.ids.length||$('#visitNote')?.value.trim()))recordView.journal=true;
     }
     detail(next);
     for(const id of removed){
@@ -1152,7 +1172,7 @@ function mine() {
       <div class="row">${button('旧版备份迁移','backup','light grow')}${keys.length?button('切换食单','switchLibrary','light grow'):''}</div>
     </section>
     <div class="stats">${stats.map(([k,v])=>'<span><b>'+v+'</b>'+k+'</span>').join('')}</div>
-    <p class="sub">回味 2.0 RC45 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}${dot?row('连接 Dot','connectDot'):''}</div>
+    <p class="sub">回味 2.0 RC46 · 独立验收库。修改不会同步到体验版或旧版。</p><h3>偏好设置</h3><div class="block">${row('默认找店范围 · '+rangeText(defaultRadius),'defaultRange')}${row('外观 · '+themeNames[themes.indexOf(theme)],'theme')}${row('地图和剪贴板','preferences')}${dot?row('连接 Dot','connectDot'):''}</div>
     <h3>整理食单</h3><div class="block">${row('未标记地图位置 · '+shops.filter(pending).length,'pending')}
     ${row('发现新分店'+(discoveryDue()?'<small class="accent">可检查</small>':''),'discoverBranches')}
     ${row('批量匹配地图位置','batchLocations')}
@@ -1257,16 +1277,15 @@ function optionsSheet(r,k){
     ${item('＋ 添加门店','address')}
     ${a?.location?button('以「'+esc(a.name||a.street||r.name)+'」为找店中心','useAddress:'+r.id+':'+k,'choice light'):''}
     ${item(r.photos?.length?'管理照片':'添加照片','album')}
-    ${r.undoVisit?item('修改上次到访'+(r.undoVisit.date?' · '+r.undoVisit.date:''),'changeVisit')+item('撤销上次到访','undo'):''}
+    ${r.undoVisit?item('修改最近录入的到访'+(r.undoVisit.date?' · '+r.undoVisit.date:''),'changeVisit')+item('撤销最近录入的到访','undo'):''}
     ${r.status==='wishlist'?item('移出食单','removeWish'):''}`,button('返回档案','detail:'+r.id,'solid'));
 }
 function visitJournal(r){
   if(!r.visitNotes?.length)return '';
   return `<details class="journal" ${recordView.journal?'open':''}><summary>到访笔记 · ${r.visitNotes.length} 条</summary>
-    ${[...r.visitNotes].reverse().map((n,i)=>{
-      const k=r.visitNotes.length-1-i;
+    ${journalOrder(r.visitNotes).map(({n,k})=>{
       const thumbs=(n.photoIds||[]).map((id,j)=>button(image(id),'photo:'+r.id+':'+r.photos.indexOf(id),'','aria-label="放大配图 '+(j+1)+'"')).join('');
-      return `<div class="journalEntry"><header><small>${esc(n.date||'日期不详')}</small>${button('编辑','editNote:'+r.id+':'+k,'accent')}</header>
+      return `<div class="journalEntry"><header><small>${esc(displayDay(n.date,Utils.todayISO()))}</small>${button('编辑','editNote:'+r.id+':'+k,'accent')}</header>
         ${n.text?'<p>'+esc(n.text)+'</p>':thumbs?'':'<small>无文字记录 · 可补图</small>'}
         ${thumbs?'<div class="photoRow">'+thumbs+'</div>':''}</div>`;
     }).join('')}</details>`;

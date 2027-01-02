@@ -686,3 +686,25 @@ dialog.collecting{--ticket-bg:#fffbef;--wash:#fff7d9;background:linear-gradient(
 #discovery .block{padding:5px 12px}
 #discovery .block button{padding-inline:0;min-height:48px;text-align:left}
 #discovery progress{accent-color:var(--solid);width:100%}
+
+#visitDate{font-variant-numeric:tabular-nums;margin:6px 0 12px}
+#visitDate button{padding:4px;min-height:42px;font-size:14px}
+#visitDate .grid7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;align-items:center;touch-action:pan-y pinch-zoom}
+#visitDate .grid7 button{position:relative;flex-direction:column;gap:0;font-size:16px;line-height:1.45;padding:4px 0 7px}
+#visitDate .strip button{height:63px;border-radius:18px}
+#visitDate .grid7 small{font-size:12px;color:inherit;font-weight:400;opacity:.85}
+#visitDate .grid7 .marked:after{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;position:absolute;bottom:3px}
+#visitDate .grid7 .now:not(.on){background:#ffe27c80}
+#visitDate .grid7 button:disabled{opacity:.24}
+#visitDate .month{background:var(--card);padding:4px 5px 8px;border:1px solid var(--line);border-radius:19px}
+#visitDate .month select{width:auto;font-size:16px;font-weight:600;padding:6px 3px;border:0;min-height:42px}
+#visitDate .month .turn{width:42px;font:24px Georgia}
+#visitDate .weekturn{font-size:21px;width:38px}
+#visitDate .row{gap:4px}
+#visitDate .month .grid7 small{padding:6px 0;color:var(--sub)}
+#visitDate .caption{font-size:14px;min-height:36px}
+#visitDate .caption b{font-weight:600}
+#visitDate .on{background:var(--solid);color:var(--sun)}
+.darkUI #visitDate .on{background:var(--sun);color:#222}
+#visitMatch:not(:empty){padding:10px 12px;background:var(--peach);border-radius:13px;font-size:13px;white-space:pre-line;overflow-wrap:anywhere}
+#visitMatch img{width:55px;height:55px;border-radius:10px;object-fit:cover;margin:6px 4px 0 0}

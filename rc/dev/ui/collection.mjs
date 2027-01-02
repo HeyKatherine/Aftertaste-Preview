@@ -54,15 +54,30 @@ export function searchLibrary(shops,{query,library,sort},renames={}){
   return {hits,related,reasons};
 }
 
+export function validDay(date){
+  if(typeof date!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(date))return false;
+  const parsed=new Date(date+'T00:00:00Z');
+  return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===date;
+}
+function validateDay(date,today){
+  if(date!==null&&(!validDay(date)||date>today))throw Error('请选择今天或之前的有效日期');
+}
+// RC45 can have just lastVisitAt, including in its one-step undo snapshot.
+export function knownDays(r){
+  return new Set([...(r.visitDates||[]),r.lastVisitAt,r.undoVisit?.before?.lastVisitAt,
+    ...(r.visitNotes||[]).map(n=>n.date)].filter(validDay));
+}
+export function journalOrder(notes){
+  return notes.map((n,k)=>({n,k,day:validDay(n.date)?n.date:''}))
+    .sort((a,b)=>b.day.localeCompare(a.day)||b.k-a.k);
+}
 export function recorded(r,date,rating,today,note='',photoIds=[]) {
-  if(date!==null){
-    const parsed=new Date(date+'T00:00:00Z');
-    if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date||date>today)
-      throw new Error('请选择今天或之前的有效日期');
-    if(date===r.lastVisitAt||r.visitDates?.includes(date))throw new Error('这天已经记录过到访，请选择其他日期');
-  }
+  validateDay(date,today);
+  const days=knownDays(r);
+  if(days.has(date))throw Error('这天已经记录过到访，请选择其他日期');
   // Preserve the legacy count without inventing dates for earlier visits.
-  const {status,myRating,visitCount=0,lastVisitAt=null,visitDates=[]}=r;
+  const {status,myRating,visitCount=0,lastVisitAt=null}=r;
+  const visitDates=[...days];
   const before={status,myRating,visitCount,lastVisitAt,visitDates};
   const text=note.trim();
   const hasNote=!!(text||photoIds.length);
@@ -88,6 +103,48 @@ export function editVisitNote(r,index,text,photoIds){
   }else{
     if(index===visitNotes.length-1&&r.undoVisit?.hasNote)next.undoVisit={...r.undoVisit,hasNote:false};
     visitNotes.splice(index,1);
+  }
+  return next;
+}
+// Supplements are edits. Keep the last recorded visit at the end for RC45 undo.
+export function supplementVisit(r,date,today,text,ids=[]){
+  validateDay(date,today);
+  if(!knownDays(r).has(date))throw Error('找不到这次到访');
+  const notes=r.visitNotes||[],k=notes.findIndex(n=>n.date===date);
+  const prior=notes[k],photos=[...new Set([...(prior?.photoIds||[]),...ids])];
+  if(!text.trim()&&photos.length===(prior?.photoIds?.length||0))throw Error('请补充笔记或添加新照片');
+  if(k>=0)return editVisitNote(r,k,[prior.text,text.trim()].filter(Boolean).join('\n'),photos);
+  const undo=r.undoVisit;
+  const at=undo?.hasNote&&undo.date!==date?Math.max(0,notes.length-1):notes.length;
+  const next={...withVisitPhotos(r,photos),visitNotes:notes.slice()};
+  next.visitNotes.splice(at,0,{date,text:text.trim(),photoIds:photos});
+  if(undo?.date===date)next.undoVisit={...undo,hasNote:true};
+  return next;
+}
+
+export function changeNoteDate(r,index,date,today){
+  const old=r.visitNotes[index].date;
+  if(date===old)return r;
+  validateDay(date,today);
+  if(old&&r.visitNotes.some((n,k)=>k!==index&&n.date===old))
+    throw Error('这天有多条旧笔记，无法单独调整日期');
+  if(knownDays(r).has(date))throw Error('目标日期已有到访，请选择其他日期。原记录未改动。');
+  function move(days){
+    days.delete(old);
+    if(date)days.add(date);
+    return {visitDates:[...days],lastVisitAt:[...days].sort().at(-1)||null};
+  }
+  const visitNotes=r.visitNotes.slice();
+  visitNotes[index]={...visitNotes[index],date};
+  const next={...r,...move(knownDays(r)),visitNotes};
+  const undo=r.undoVisit;
+  if(undo){
+    if(undo.hasNote&&index===visitNotes.length-1)next.undoVisit={...undo,date};
+    else {
+      const days=knownDays(undo.before);
+      for(const n of r.visitNotes.slice(0,undo.hasNote?-1:undefined))if(validDay(n.date))days.add(n.date);
+      next.undoVisit={...undo,before:{...undo.before,...move(days)}};
+    }
   }
   return next;
 }
