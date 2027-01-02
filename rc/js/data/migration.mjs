@@ -116,6 +116,7 @@ export function project(source, selections = []) {
       photos: unique(list(rows,'photos')), links: [], notes,
       addedAt: values(rows,'addedAt').sort()[0] || null,
       lastVisitAt: values(rows,'lastVisitAt').sort().pop() || null,
+      visitDates: values(rows,'lastVisitAt').sort(),
       visitCount: rows.reduce((n,r) => n + (r.visitCount || 0), 0),
       legacy: { conflicts, records: rows },
     });

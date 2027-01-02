@@ -64,8 +64,15 @@ function validateDay(date,today){
 }
 // RC45 can have just lastVisitAt, including in its one-step undo snapshot.
 export function knownDays(r){
-  return new Set([...(r.visitDates||[]),r.lastVisitAt,r.undoVisit?.before?.lastVisitAt,
+  const days=new Set([...(r.visitDates||[]),r.lastVisitAt,r.undoVisit?.before?.lastVisitAt,
     ...(r.visitNotes||[]).map(n=>n.date)].filter(validDay));
+  // Older imports kept only the newest branch date in lastVisitAt. Never infer
+  // extra days from counts or resurrect the newest date after an RC46 edit.
+  if(!r.branchDatesIndexed&&r.legacy?.records?.length>1){
+    const dates=r.legacy.records.map(row=>row.lastVisitAt).filter(validDay).sort();
+    for(const date of dates)if(date!==dates.at(-1))days.add(date);
+  }
+  return days;
 }
 export function journalOrder(notes){
   return notes.map((n,k)=>({n,k,day:validDay(n.date)?n.date:''}))
@@ -137,11 +144,14 @@ export function changeNoteDate(r,index,date,today){
   const visitNotes=r.visitNotes.slice();
   visitNotes[index]={...visitNotes[index],date};
   const next={...r,...move(knownDays(r)),visitNotes};
+  // This date edit materializes the complete known set, including old branches.
+  if(r.legacy?.records?.length>1)next.branchDatesIndexed=true;
   const undo=r.undoVisit;
   if(undo){
-    if(undo.hasNote&&index===visitNotes.length-1)next.undoVisit={...undo,date};
-    else {
-      const days=knownDays(undo.before);
+    const days=knownDays({...undo.before,legacy:r.legacy,branchDatesIndexed:r.branchDatesIndexed});
+    if(undo.hasNote&&index===visitNotes.length-1){
+      next.undoVisit={...undo,date,before:{...undo.before,visitDates:[...days]}};
+    }else {
       for(const n of r.visitNotes.slice(0,undo.hasNote?-1:undefined))if(validDay(n.date))days.add(n.date);
       next.undoVisit={...undo,before:{...undo.before,...move(days)}};
     }
