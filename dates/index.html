@@ -1,0 +1,146 @@
+<!doctype html><html lang="zh-CN" data-theme="light"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#ffe27c">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; img-src blob: data:; form-action 'none'">
+<title>回味 · 到访日期对照</title>
+<link rel="stylesheet" href="../rc/dev/ui/ui.css">
+<style>
+body{max-width:480px;margin:auto;height:100dvh;display:flex;flex-direction:column;box-shadow:0 0 50px #4a391811}
+html{background:#eeeadd}body{background:var(--paper)}
+#lab{background:var(--sun);padding:calc(10px + env(safe-area-inset-top)) 14px 11px}
+#lab small{color:#554826;font-size:12px}
+#tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;margin-top:7px}
+#tabs button{padding:3px;background:#ffffff78;border-radius:12px;font-size:14px}
+#tabs [aria-pressed=true],#picker .on{background:var(--ink);color:var(--sun)}
+#screen{overflow:auto;flex:1;min-height:0}
+.sheet-head h2{font-size:clamp(16px,4.6vw,19px)}
+.content{padding-inline:18px}
+#picker{font-variant-numeric:tabular-nums;margin:6px 0 12px}
+#picker button{padding:4px;min-height:42px;font-size:14px}
+#picker .quick{display:grid;grid-template-columns:repeat(3,1fr) 1.4fr;gap:6px;margin:9px 0}
+#picker .quick button{border-radius:22px}
+.grid7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;align-items:center;touch-action:pan-y pinch-zoom}
+#picker .grid7 button{position:relative;flex-direction:column;gap:0;font-size:16px;line-height:1.45;padding:4px 0 7px}
+#picker .strip button{height:63px;border-radius:18px}
+.grid7 small{font-size:12px;color:inherit;font-weight:400;opacity:.85}
+.grid7 .marked:after{content:'';width:5px;height:5px;border-radius:50%;background:currentColor;position:absolute;bottom:3px}
+.grid7 .now:not(.on){background:#ffe27c80}
+.grid7 button:disabled{opacity:.24}
+#picker .dim{color:var(--sub);font-size:13px}
+#picker .month{background:var(--card);padding:4px 5px 8px;border:1px solid var(--line);border-radius:19px}
+#picker .month select{width:auto;font-weight:600;padding:6px 3px;border:0;min-height:42px}
+#picker .month .turn{width:42px;font:24px Georgia}
+#picker .weekturn{font-size:21px;width:38px}
+#picker .row{gap:4px}
+#picker .month .grid7 small{padding:6px 0;color:var(--sub)}
+#picker .linkday{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:14px;color:var(--coral);min-height:43px;font-weight:600;margin:0}
+#picker .linkday input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0}#picker .linkday input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+#picker .caption{font-size:14px;min-height:36px}
+#picker .caption b{font-weight:600}
+#msg:not(:empty){background:var(--peach);padding:10px 12px;border-radius:13px;margin-bottom:10px;font-size:13px}
+#result{padding:25px 20px}#result article{background:#fff8df;border:1px dashed #c4af75;border-radius:18px;padding:20px;margin:20px 0;overflow-wrap:anywhere;white-space:pre-wrap}
+#result img{width:74px;height:74px;object-fit:cover;border-radius:10px;margin:4px}
+#pictures .uploadPhoto{aspect-ratio:1;border:1px dashed #bdb9aa;flex-direction:column;background:var(--soft);font-size:13px;padding:2px}
+#pictures .uploadPhoto span{font-size:25px;line-height:1}
+#reset{font-size:12px;padding:0;min-height:30px;text-decoration:underline}
+footer button{flex:1}
+</style>
+<div id="lab"><div class="row between"><b id="title"></b><small>独立体验 · 不写入食单</small></div><div id="tabs"></div></div>
+<div id="screen"><div id="form">
+<div class="sheet-head row between"><h2>记录这次到访 · Hillsm Bakery</h2><button id="close" aria-label="关闭" style="font:26px Arial">×</button></div>
+<div class="content">
+<div id="picker"></div><div id="msg" role="status"></div>
+<label>这次的笔记（选填）<textarea rows="3" id="note" placeholder="点了什么，有什么想记住的？"></textarea></label>
+<h3>这次的照片</h3><input type="file" multiple accept="image/*" id="files" hidden>
+<small>可以只放照片。体验页仅在本机预览，刷新后清空。</small>
+<div class="photoRow visitGrid" id="pictures"></div>
+<p id="error" class="accent" role="alert"></p>
+<small id="hint"></small>
+<div class="row between"><small id="seed"></small><button id="reset">重置体验</button></div>
+</div></div>
+<div id="result" hidden><small>回味 Aftertaste　/　模拟餐厅档案</small><h2>Hillsm Bakery</h2><article id="ticket"></article><p>仅供比较，未保存到食单。</p></div></div>
+<footer><button class="light" id="back">返回</button><button class="solid" id="save">保存</button></footer>
+<script>
+const $=id=>document.getElementById(id), pad=n=>String(n).padStart(2,'0'), iso=d=>[d.getFullYear(),pad(d.getMonth()+1),pad(d.getDate())].join('-'), parse=s=>new Date(s+'T12:00:00'),shift=(s,n)=>{let d=parse(s);d.setDate(d.getDate()+n);return iso(d)},today=iso(new Date()),ago=n=>shift(today,-n),seed=ago(3),week='日一二三四五六'
+const pretty=s=>s?(s.slice(0,4)===today.slice(0,4)?'':s.slice(0,4)+'年')+(+s.slice(5,7))+'月'+(+s.slice(8))+'日 · 周'+week[parse(s).getDay()]:'记不清日期'
+const names=['现版','A','B','C','B＋C'],labels=['RC45 · 系统下拉','A · 快捷日期','B · 七天日期条','C · 内嵌月历','B＋C · 七天与月历']
+let mode=0,day=today,end=today,month=today.slice(0,7),open=false,photos=[]
+const b=(action,label,on=false,cls='',disabled=false)=>'<button data-do="'+action+'" class="'+cls+(on?' on':'')+'" '+(disabled?'disabled':'')+'>'+label+'</button>'
+const dateInput=()=>'<input type="date" aria-label="到访日期" max="'+today+'" value="'+(day||'')+'">'
+const other=()=>'<label class="linkday">其他日期'+dateInput()+'</label>'
+function cell(s,strip=false){
+ let txt=strip?'<small>'+(s===today?'今天':s===ago(1)?'昨天':week[parse(s).getDay()])+'</small>':''
+ return b(s,txt+(+s.slice(8)),s===day,(s===seed?'marked ':'')+(s===today?'now':''),s>today).replace('<button','<button aria-label="'+pretty(s)+(s===seed?' 已到访':'')+'" aria-pressed="'+(s===day)+'"')
+}
+function cal(){
+ let [y,m]=month.split('-').map(Number),first=month+'-01',days=new Date(y,m,0).getDate(),off=(parse(first).getDay()+6)%7
+ const sel=(id,list,v)=>'<select aria-label="'+id+'" id="'+id+'">'+list.map(n=>'<option value="'+n+'" '+(n===v?'selected':'')+'>'+n+id+'</option>').join('')+'</select>'
+ return '<div class="month"><div class="row between">'+b('prev','‹',false,'turn',month==='1900-01')+'<div>'+sel('年',Array.from({length:+today.slice(0,4)-1899},(_,i)=>+today.slice(0,4)-i),y)+sel('月',Array.from({length:y===+today.slice(0,4)?+today.slice(5,7):12},(_,i)=>i+1),m)+'</div>'+b('next','›',false,'turn',month>=today.slice(0,7))+'</div><div class="grid7">'+[...'一二三四五六日'].map(w=>'<small>'+w+'</small>').join('')+'<i></i>'.repeat(off)+Array.from({length:days},(_,i)=>cell(month+'-'+pad(i+1))).join('')+'</div></div>'
+}
+function paint(){
+ $('title').textContent=labels[mode]
+ $('tabs').innerHTML=names.map((n,i)=>'<button aria-pressed="'+(mode===i)+'" data-mode="'+i+'">'+n+'</button>').join('')
+ const unknown=b('unknown','记不清了',day===null,'accent'),caption='<div class="row between caption"><span>到访日期</span><b>'+pretty(day)+'</b></div>'
+ let html=caption
+ if(!mode)html='<label>什么时候去的？<select id="when"><option>今天</option><option>选择日期</option><option>记不清了</option></select></label>'+dateInput()
+ else if(mode===1)html+='<div class="quick">'+['今天','昨天','前天'].map((v,i)=>b(ago(i),v,day===ago(i),'soft')).join('')+other()+'</div><div class="row between"><small> </small>'+unknown+'</div>'
+ else if(mode===3||open)html+=cal()+'<div class="row between">'+b(today,'今天',false,'accent')+b(ago(1),'昨天',false,'accent')+unknown+(mode===4?b('fold','收起 ↑'):'')+'</div>'
+ else html+='<div class="grid7 strip">'+Array.from({length:7},(_,i)=>cell(shift(end,i-6),true)).join('')+'</div><div class="row between">'+b('earlier','‹',false,'weekturn')+(mode===2?other():b('expand','其他日期','', 'accent'))+(end!==today?b(today,'今天',false,'accent'):'')+unknown+b('later','›',false,'weekturn',end===today)+'</div>'
+ $('picker').innerHTML=html
+ if(!mode){$('when').selectedIndex=day===today?0:day===null?2:1;document.querySelector('#picker input').hidden=$('when').selectedIndex!==1}
+ feedback()
+}
+function feedback(){
+ $('error').textContent=''
+ const dup=mode&&day===seed
+ $('msg').textContent=dup?'这天已来过 ·「布丁很好吃」\n可追加笔记和照片，不增加到访次数。':''
+ $('save').textContent=dup?'补充本次记录':'保存'
+ $('hint').textContent=mode>1?'小圆点表示已到访。日期记不清也可以留下笔记。':'同一天只记一次。日期记不清也可以留下笔记。'
+ $('seed').textContent='模拟到访 · '+pretty(seed)
+}
+function anchor(){month=(day||today).slice(0,7);end=!day||day>=ago(6)?today:day}
+function choose(s){day=s;open=false;anchor();paint()}
+function move(n,calendar){
+ if(calendar){let d=parse(month+'-01');d.setMonth(d.getMonth()+n);let t=iso(d).slice(0,7);if(t<'1900-01'||t>today.slice(0,7))return;month=t}
+ else{let t=shift(end,n*7);end=t>today?today:t}
+ paint()
+}
+$('picker').onclick=e=>{
+ let a=e.target.closest('button')?.dataset.do;if(!a)return
+ if(a==='prev'||a==='next')move(a==='prev'?-1:1,true)
+ else if(a==='earlier'||a==='later')move(a==='earlier'?-1:1,false)
+ else if(a==='expand'||a==='fold'){open=a==='expand';paint()}
+ else choose(a==='unknown'?null:a)
+}
+$('picker').onchange=e=>{
+ let el=e.target
+ if(el.id==='when'){let i=el.selectedIndex,input=document.querySelector('#picker input');input.hidden=i!==1;day=[today,input.value,null][i];feedback()}
+ else if(el.type==='date'){if(mode&&el.value)choose(el.value);else if(!mode){day=el.value;feedback()}}
+ else {month=$('年').value+'-'+pad($('月').value);if(month>today.slice(0,7))month=today.slice(0,7);paint()}
+}
+let start
+$('picker').ontouchstart=e=>{start=e.target.closest('.grid7')?e.touches[0]:null}
+$('picker').ontouchend=e=>{if(!start)return;let dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY;start=null;if(Math.abs(dx)>42&&Math.abs(dx)>Math.abs(dy)*1.5){if(e.cancelable)e.preventDefault();move(dx>0?-1:1,open||mode===3)}}
+$('tabs').onclick=e=>{if(!e.target.dataset.mode)return;mode=+e.target.dataset.mode;if(day==='')day=today;anchor();open=false;resume()}
+function pictures(){
+ $('pictures').innerHTML=photos.map((p,i)=>'<figure><img src="'+p+'" alt="到访配图"><button data-index="'+i+'" class="removePhoto">移除</button></figure>').join('')+'<button class="uploadPhoto"><span>＋</span>添加照片</button>'
+}
+$('pictures').onclick=e=>{let btn=e.target.closest('button');if(!btn)return;if(btn.dataset.index===undefined)$('files').click();else {URL.revokeObjectURL(photos.splice(+btn.dataset.index,1)[0]);pictures()}}
+$('files').onchange=e=>{for(let f of e.target.files)photos.push(URL.createObjectURL(f));e.target.value='';pictures()}
+function resume(){
+ $('result').hidden=true;$('form').hidden=false;$('screen').scrollTop=0;$('back').textContent='返回';paint()
+}
+function finish(save){
+ if(save&&(day===''||day>today||(!mode&&day===seed))){
+ $('error').textContent=day===seed?'这天已经记录过到访，请选择其他日期':'请选择今天或之前的有效日期';$('error').scrollIntoView({block:'center'});return}
+ $('result').hidden=false;$('form').hidden=true;$('screen').scrollTop=0
+ $('ticket').textContent=(save?(day===seed?'已模拟补充 · 仍为 1 次':'已模拟保存 · 共 2 次'):'草稿已保留')+'\n'+pretty(day)+'\n\n'+(day===seed?'布丁很好吃\n':'')+$('note').value+'\n'
+ for(let p of photos){let img=new Image();img.src=p;$('ticket').append(img)}
+ $('save').textContent='再试一次';$('back').textContent='继续编辑'
+}
+function reset(){photos.forEach(p=>URL.revokeObjectURL(p));photos=[];pictures();$('note').value='';day=today;open=false;anchor();resume()}
+$('reset').onclick=reset;$('close').onclick=()=>finish(false)
+$('back').onclick=()=>$('form').hidden?resume():finish(false)
+$('save').onclick=()=>$('form').hidden?reset():finish(true)
+reset()
+</script></html>
